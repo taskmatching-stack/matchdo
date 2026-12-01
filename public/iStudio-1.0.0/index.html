@@ -1759,7 +1759,7 @@
                 renderPromoKindFilters();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else scheduleReloadMediaWall(1, false);
+                else reloadMediaWall(1, false);
             }
             function setPromoKind(kind) {
                 var next = normalizePromoKindKey(kind);
@@ -1769,7 +1769,7 @@
                 renderPromoKindFilters();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else scheduleReloadMediaWall(1, false);
+                else reloadMediaWall(1, false);
             }
             function renderPromoKindFilters() {
                 var row = document.getElementById('media-wall-filter-promo');
@@ -1896,10 +1896,10 @@
                     delete mediaWallResponseCache[url];
                     return null;
                 }
-                return e.data;
+                try { return JSON.parse(e.json); } catch (err) { return null; }
             }
             function mediaWallCacheSet(url, data) {
-                if (adminOpts.staffPreview || !data || data.error) return;
+                if (adminOpts.staffPreview || !data || data.error || data.internal_preview) return;
                 var keys = Object.keys(mediaWallResponseCache);
                 if (keys.length >= MEDIA_WALL_CACHE_MAX) {
                     keys.sort(function (a, b) {
@@ -1907,11 +1907,9 @@
                     });
                     delete mediaWallResponseCache[keys[0]];
                 }
-                mediaWallResponseCache[url] = { at: Date.now(), data: data };
-            }
-            function scheduleReloadMediaWall(page, append) {
-                /* 篩選改立即重載：debounce 只多等、又提早清牆會讓圖重走 proxy */
-                reloadMediaWall(page || 1, !!append);
+                try {
+                    mediaWallResponseCache[url] = { at: Date.now(), json: JSON.stringify(data) };
+                } catch (err) {}
             }
             function updateMediaWallItemListLD(list) {
                 if (!list || list.length === 0) return;
@@ -1947,22 +1945,16 @@
                 var layoutFilter = currentLayoutType;
                 var savedScrollY = (!append && typeof window !== 'undefined') ? window.scrollY : 0;
                 var keepSsrShell = false;
-                var retainVisibleWall = false;
                 if (!append) {
                     if (gridWrap && gridWrap.offsetHeight > 0) gridWrap.style.minHeight = gridWrap.offsetHeight + 'px';
-                    var hasWallItems = mediaWallHasAnyItems();
                     keepSsrShell = !q && !layoutFilter && !currentCategoryKey && !currentSubcategoryKey
-                        && !currentTagFilters.length && hasWallItems
+                        && !currentTagFilters.length && mediaWallHasAnyItems()
                         && !!(grid && grid.querySelector('.media-wall-item[data-ssr="1"]'));
-                    /* 已有卡片時先不要清 DOM：否則已載入圖全毀，重建後又全部重走 proxy-image */
-                    retainVisibleWall = hasWallItems;
-                    if (!retainVisibleWall) {
+                    if (!keepSsrShell) {
                         clearMediaWallGrid();
                         loading.classList.remove('d-none');
-                    } else if (keepSsrShell) {
-                        loading.classList.add('d-none');
                     } else {
-                        loading.classList.remove('d-none');
+                        loading.classList.add('d-none');
                     }
                     allLoadedMixedItems = [];
                     empty.classList.add('d-none');
@@ -2006,12 +1998,7 @@
                     if (effectiveLayoutFilter === 'promo_scene' && currentPromoKind) {
                         items = items.filter(function (p) { return promoItemMatchesKind(p, currentPromoKind); });
                     }
-                    if (!append && items.length === 0) {
-                        clearMediaWallGrid();
-                        empty.classList.remove('d-none');
-                        loadMoreBtn.classList.add('d-none');
-                        return;
-                    }
+                    if (!append && items.length === 0) { empty.classList.remove('d-none'); loadMoreBtn.classList.add('d-none'); return; }
                     empty.classList.add('d-none');
                     var listForLD = [];
                     var renderFrag = document.createDocumentFragment();
@@ -2023,7 +2010,6 @@
                             return p;
                         } catch (renderErr) { console.warn('media-wall render skip', p && p.id, renderErr); return null; }
                     }
-                    var mustReplaceWall = !append;
                     if (effectiveLayoutFilter) {
                         setMediaWallMixedLayout(false);
                         listForLD = [];
@@ -2034,8 +2020,8 @@
                             lastPromoPackColCount = promoCols;
                             if (append) {
                                 allLoadedPromoItems = allLoadedPromoItems.concat(items);
+                                clearMediaWallGrid();
                                 items = allLoadedPromoItems;
-                                mustReplaceWall = true;
                             } else {
                                 allLoadedPromoItems = items.slice();
                             }
@@ -2066,11 +2052,11 @@
                         listForLD = [];
                         if (append) {
                             allLoadedMixedItems = allLoadedMixedItems.concat(items);
-                            mustReplaceWall = true;
                         } else {
                             allLoadedMixedItems = items.slice();
                         }
                         var mixedItems = allLoadedMixedItems;
+                        if (append) clearMediaWallGrid();
                         if (window.MatchdoMediaWallMixedLayout && typeof window.MatchdoMediaWallMixedLayout.renderMixedLayout === 'function') {
                             var mixed = window.MatchdoMediaWallMixedLayout.renderMixedLayout({
                                 items: mixedItems,
@@ -2087,8 +2073,6 @@
                             if (mixed.fragment && mixed.fragment.childNodes.length) renderFrag.appendChild(mixed.fragment);
                         }
                     }
-                    /* 新內容備好再清舊牆，避免篩選時先空白、圖全數重走 proxy */
-                    if (mustReplaceWall) clearMediaWallGrid();
                     if (renderFrag.childNodes.length) {
                         if (effectiveLayoutFilter && grid) grid.appendChild(renderFrag);
                         else if (groupsEl) groupsEl.appendChild(renderFrag);
@@ -2194,7 +2178,7 @@
                 renderSubFilterTags();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else scheduleReloadMediaWall(1, false);
+                else reloadMediaWall(1, false);
             }
             function runFilterSub(subKey) {
                 subKey = subKey || '';
@@ -2204,13 +2188,13 @@
                 updateSubFilterActiveStates();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else scheduleReloadMediaWall(1, false);
+                else reloadMediaWall(1, false);
             }
             function updateMainFilterActiveStates() {
                 var mainRow = document.getElementById('media-wall-filter-main');
                 if (!mainRow) return;
                 mainRow.querySelectorAll('.filter-tag').forEach(function (tag) {
-                    var k = tag.hasAttribute('data-category-key') ? (tag.getAttribute('data-category-key') || '') : '';
+                    var k = tag.getAttribute('data-category-key') || '';
                     tag.classList.toggle('active', k === currentCategoryKey);
                 });
             }
@@ -2218,8 +2202,7 @@
                 var subRow = document.getElementById('media-wall-filter-sub');
                 if (!subRow) return;
                 subRow.querySelectorAll('.filter-tag.filter-sub[data-sub-key]').forEach(function (tag) {
-                    var k = tag.getAttribute('data-sub-key') || '';
-                    tag.classList.toggle('active', k === currentSubcategoryKey);
+                    tag.classList.toggle('active', (tag.getAttribute('data-sub-key') || '') === currentSubcategoryKey);
                 });
             }
             function renderSubFilterTags() {
@@ -2245,7 +2228,7 @@
                 backTag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterMain(''); } });
                 subRow.appendChild(backTag);
                 var allSub = document.createElement('span');
-                allSub.className = 'filter-tag filter-sub filter-sub-all' + (currentSubcategoryKey === '' ? ' active' : '');
+                allSub.className = 'filter-tag filter-sub' + (currentSubcategoryKey === '' ? ' active' : '');
                 allSub.textContent = homeT('home.layoutAll', '全部');
                 allSub.role = 'button';
                 allSub.setAttribute('data-sub-key', '');

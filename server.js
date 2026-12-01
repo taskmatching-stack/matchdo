@@ -30373,7 +30373,6 @@ app.get('/api/media-wall', async (req, res) => {
         } else if (!clientFilterActive && !hasCategoryFilter && !searchQ) {
             res.set('Cache-Control', 'public, max-age=45, stale-while-revalidate=120');
         } else if (hasCategoryFilter && !clientFilterActive && !searchQ) {
-            /* 分類切換常連點：短快取減輕重複 TTFB（私人，避免 CDN 誤共用登入態） */
             res.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60');
         } else {
             res.set('Cache-Control', 'private, max-age=0, must-revalidate');
