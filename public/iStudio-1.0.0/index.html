@@ -1747,7 +1747,9 @@
             // 類型篩選（新寫）：三種卡片類型，點哪個就只顯示該類型
             function setLayoutType(type) {
                 type = String(type || '').trim();
-                currentLayoutType = (type === 'user_design' || type === 'comparison' || type === 'series' || type === 'promo_scene') ? type : '';
+                var next = (type === 'user_design' || type === 'comparison' || type === 'series' || type === 'promo_scene') ? type : '';
+                if (next === currentLayoutType) return;
+                currentLayoutType = next;
                 if (currentLayoutType !== 'promo_scene') currentPromoKind = '';
                 updateMediaWallURL({ promo_kind: currentPromoKind });
                 document.querySelectorAll('.mw-layout-filter').forEach(function (btn) {
@@ -1757,15 +1759,17 @@
                 renderPromoKindFilters();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else reloadMediaWall(1, false);
+                else scheduleReloadMediaWall(1, false);
             }
             function setPromoKind(kind) {
-                currentPromoKind = normalizePromoKindKey(kind);
+                var next = normalizePromoKindKey(kind);
+                if (next === currentPromoKind) return;
+                currentPromoKind = next;
                 updateMediaWallURL({ layout_type: currentLayoutType, promo_kind: currentPromoKind });
                 renderPromoKindFilters();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else reloadMediaWall(1, false);
+                else scheduleReloadMediaWall(1, false);
             }
             function renderPromoKindFilters() {
                 var row = document.getElementById('media-wall-filter-promo');
@@ -1882,6 +1886,41 @@
                 });
             }
             var loadMediaWallRequestId = 0;
+            var mediaWallResponseCache = Object.create(null);
+            var MEDIA_WALL_CACHE_TTL_MS = 45000;
+            var MEDIA_WALL_CACHE_MAX = 16;
+            var mediaWallReloadTimer = null;
+            function mediaWallCacheGet(url) {
+                var e = mediaWallResponseCache[url];
+                if (!e) return null;
+                if ((Date.now() - e.at) > MEDIA_WALL_CACHE_TTL_MS) {
+                    delete mediaWallResponseCache[url];
+                    return null;
+                }
+                return e.data;
+            }
+            function mediaWallCacheSet(url, data) {
+                if (adminOpts.staffPreview || !data || data.error) return;
+                var keys = Object.keys(mediaWallResponseCache);
+                if (keys.length >= MEDIA_WALL_CACHE_MAX) {
+                    keys.sort(function (a, b) {
+                        return (mediaWallResponseCache[a].at || 0) - (mediaWallResponseCache[b].at || 0);
+                    });
+                    delete mediaWallResponseCache[keys[0]];
+                }
+                mediaWallResponseCache[url] = { at: Date.now(), data: data };
+            }
+            function scheduleReloadMediaWall(page, append) {
+                if (append) {
+                    reloadMediaWall(page, true);
+                    return;
+                }
+                clearTimeout(mediaWallReloadTimer);
+                mediaWallReloadTimer = setTimeout(function () {
+                    mediaWallReloadTimer = null;
+                    reloadMediaWall(page || 1, false);
+                }, 100);
+            }
             function updateMediaWallItemListLD(list) {
                 if (!list || list.length === 0) return;
                 var baseUrl = (typeof location !== 'undefined' && location.origin) ? location.origin : 'https://matchdo.cc';
@@ -2067,12 +2106,21 @@
                 }
                 function attemptFetch(retryCount) {
                     var retryScheduled = false;
+                    if (!adminOpts.staffPreview && retryCount === 0 && !append) {
+                        var cached = mediaWallCacheGet(url);
+                        if (cached) {
+                            renderMediaWallItems(cached);
+                            if (thisRequestId === loadMediaWallRequestId) isLoading = false;
+                            return;
+                        }
+                    }
                     buildMediaWallFetchOpts(fetchOpts).then(function (reqOpts) {
                         return fetch(url, reqOpts);
                     }).then(function (r) {
                         if (!r.ok) throw new Error('HTTP ' + r.status);
                         return r.json();
                     }).then(function (data) {
+                        mediaWallCacheSet(url, data);
                         renderMediaWallItems(data);
                     }).catch(function (err) {
                         if (thisRequestId !== loadMediaWallRequestId) return;
@@ -2131,27 +2179,87 @@
                 }
             });
             function runFilterMain(key) {
-                currentCategoryKey = key || '';
+                key = key || '';
+                if (key === currentCategoryKey && currentSubcategoryKey === '') return;
+                currentCategoryKey = key;
                 currentSubcategoryKey = '';
                 updateMediaWallURL();
-                var subRowEl = document.getElementById('media-wall-filter-sub');
-                if (subRowEl) { subRowEl.classList.add('d-none'); subRowEl.innerHTML = ''; }
-                renderFilterTags();
+                updateMainFilterActiveStates();
+                renderSubFilterTags();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else reloadMediaWall(1, false);
+                else scheduleReloadMediaWall(1, false);
             }
             function runFilterSub(subKey) {
-                currentSubcategoryKey = subKey || '';
+                subKey = subKey || '';
+                if (subKey === currentSubcategoryKey) return;
+                currentSubcategoryKey = subKey;
                 updateMediaWallURL();
-                renderFilterTags();
+                updateSubFilterActiveStates();
                 renderActiveFilterChips();
                 if (showingFavoritesOnly) renderFavoritesGrid();
-                else reloadMediaWall(1, false);
+                else scheduleReloadMediaWall(1, false);
+            }
+            function updateMainFilterActiveStates() {
+                var mainRow = document.getElementById('media-wall-filter-main');
+                if (!mainRow) return;
+                mainRow.querySelectorAll('.filter-tag').forEach(function (tag) {
+                    var k = tag.hasAttribute('data-category-key') ? (tag.getAttribute('data-category-key') || '') : '';
+                    tag.classList.toggle('active', k === currentCategoryKey);
+                });
+            }
+            function updateSubFilterActiveStates() {
+                var subRow = document.getElementById('media-wall-filter-sub');
+                if (!subRow) return;
+                subRow.querySelectorAll('.filter-tag.filter-sub[data-sub-key]').forEach(function (tag) {
+                    var k = tag.getAttribute('data-sub-key') || '';
+                    tag.classList.toggle('active', k === currentSubcategoryKey);
+                });
+            }
+            function renderSubFilterTags() {
+                var subRow = document.getElementById('media-wall-filter-sub');
+                if (!subRow) return;
+                subRow.classList.add('d-none');
+                subRow.innerHTML = '';
+                if (!currentCategoryKey || !(categoriesData.categories || []).length) return;
+                var cat = categoriesData.categories.find(function (x) { return (x.key || '') === currentCategoryKey; });
+                if (!cat || !cat.subcategories || !cat.subcategories.length) return;
+                subRow.classList.remove('d-none');
+                var subLabel = document.createElement('span');
+                subLabel.className = 'filter-sub-label';
+                subLabel.textContent = homeT('home.filterSubcategoryLabel', '子分類：');
+                subLabel.style.cssText = 'font-size:0.75rem;color:#5c6470;margin-right:0.25rem;align-self:center;';
+                subRow.appendChild(subLabel);
+                var backTag = document.createElement('span');
+                backTag.className = 'filter-tag filter-sub';
+                backTag.textContent = homeT('home.filterBackMain', '← 上一層');
+                backTag.role = 'button';
+                backTag.title = homeT('home.filterBackMainTitle', '回到大分類');
+                backTag.addEventListener('click', function () { runFilterMain(''); });
+                backTag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterMain(''); } });
+                subRow.appendChild(backTag);
+                var allSub = document.createElement('span');
+                allSub.className = 'filter-tag filter-sub filter-sub-all' + (currentSubcategoryKey === '' ? ' active' : '');
+                allSub.textContent = homeT('home.layoutAll', '全部');
+                allSub.role = 'button';
+                allSub.setAttribute('data-sub-key', '');
+                allSub.addEventListener('click', function () { runFilterSub(''); });
+                allSub.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterSub(''); } });
+                subRow.appendChild(allSub);
+                cat.subcategories.forEach(function (sub) {
+                    var st = document.createElement('span');
+                    st.className = 'filter-tag filter-sub' + (currentSubcategoryKey === (sub.key || '') ? ' active' : '');
+                    st.textContent = sub.name || sub.key || '';
+                    st.role = 'button';
+                    st.dataset.subKey = sub.key || '';
+                    var subKeyVal = st.dataset.subKey || '';
+                    st.addEventListener('click', function () { runFilterSub(subKeyVal); });
+                    st.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterSub(subKeyVal); } });
+                    subRow.appendChild(st);
+                });
             }
             function renderFilterTags() {
                 var mainRow = document.getElementById('media-wall-filter-main');
-                var subRow = document.getElementById('media-wall-filter-sub');
                 var filterEl = document.getElementById('media-wall-filter');
                 if (!mainRow) return;
                 mainRow.innerHTML = '';
@@ -2160,6 +2268,7 @@
                 allMain.textContent = homeT('home.layoutAll', '全部');
                 allMain.role = 'button';
                 allMain.tabIndex = 0;
+                allMain.setAttribute('data-category-key', '');
                 allMain.addEventListener('click', function () { runFilterMain(''); });
                 allMain.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterMain(''); } });
                 mainRow.appendChild(allMain);
@@ -2175,44 +2284,7 @@
                     tag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterMain(keyVal); } });
                     mainRow.appendChild(tag);
                 });
-                if (currentCategoryKey && categoriesData.categories.length) {
-                    var cat = categoriesData.categories.find(function (x) { return (x.key || '') === currentCategoryKey; });
-                    if (cat && cat.subcategories && cat.subcategories.length) {
-                        subRow.classList.remove('d-none');
-                        subRow.innerHTML = '';
-                        var subLabel = document.createElement('span');
-                        subLabel.className = 'filter-sub-label';
-                        subLabel.textContent = homeT('home.filterSubcategoryLabel', '子分類：');
-                        subLabel.style.cssText = 'font-size:0.75rem;color:#5c6470;margin-right:0.25rem;align-self:center;';
-                        subRow.appendChild(subLabel);
-                        var backTag = document.createElement('span');
-                        backTag.className = 'filter-tag filter-sub';
-                        backTag.textContent = homeT('home.filterBackMain', '← 上一層');
-                        backTag.role = 'button';
-                        backTag.title = homeT('home.filterBackMainTitle', '回到大分類');
-                        backTag.addEventListener('click', function () { runFilterMain(''); });
-                        backTag.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterMain(''); } });
-                        subRow.appendChild(backTag);
-                        var allSub = document.createElement('span');
-                        allSub.className = 'filter-tag filter-sub' + (currentSubcategoryKey === '' ? ' active' : '');
-                        allSub.textContent = homeT('home.layoutAll', '全部');
-                        allSub.role = 'button';
-                        allSub.addEventListener('click', function () { runFilterSub(''); });
-                        allSub.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterSub(''); } });
-                        subRow.appendChild(allSub);
-                        cat.subcategories.forEach(function (sub) {
-                            var st = document.createElement('span');
-                            st.className = 'filter-tag filter-sub' + (currentSubcategoryKey === (sub.key || '') ? ' active' : '');
-                            st.textContent = sub.name || sub.key || '';
-                            st.role = 'button';
-                            st.dataset.subKey = sub.key || '';
-                            var subKeyVal = st.dataset.subKey || '';
-                            st.addEventListener('click', function () { runFilterSub(subKeyVal); });
-                            st.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); runFilterSub(subKeyVal); } });
-                            subRow.appendChild(st);
-                        });
-                    }
-                }
+                renderSubFilterTags();
                 if (filterEl) filterEl.classList.remove('d-none');
             }
             (async function () {
