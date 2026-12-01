@@ -1510,6 +1510,9 @@
             }
             var adminOpts = { isAdmin: false, staffPreview: false, getToken: function () { return Promise.resolve(null); } };
             var mediaWallInitialLoadDone = false;
+            var mediaWallResponseCache = Object.create(null);
+            var MEDIA_WALL_CACHE_TTL_MS = 45000;
+            var MEDIA_WALL_CACHE_MAX = 16;
             function profileCanInternalPreview(profile) {
                 if (!profile) return false;
                 var role = String(profile.role || '').trim().toLowerCase();
@@ -1886,10 +1889,8 @@
                 });
             }
             var loadMediaWallRequestId = 0;
-            var mediaWallResponseCache = Object.create(null);
-            var MEDIA_WALL_CACHE_TTL_MS = 45000;
-            var MEDIA_WALL_CACHE_MAX = 16;
             function mediaWallCacheGet(url) {
+                if (!mediaWallResponseCache) return null;
                 var e = mediaWallResponseCache[url];
                 if (!e) return null;
                 if ((Date.now() - e.at) > MEDIA_WALL_CACHE_TTL_MS) {
@@ -1899,6 +1900,7 @@
                 try { return JSON.parse(e.json); } catch (err) { return null; }
             }
             function mediaWallCacheSet(url, data) {
+                if (!mediaWallResponseCache) return;
                 if (adminOpts.staffPreview || !data || data.error || data.internal_preview) return;
                 var keys = Object.keys(mediaWallResponseCache);
                 if (keys.length >= MEDIA_WALL_CACHE_MAX) {
