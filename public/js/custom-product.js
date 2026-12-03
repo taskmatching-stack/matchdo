@@ -5351,6 +5351,8 @@ $(document).ready(function () {
     var GALLERY_CACHE_KEY = 'customProductGalleryCache';
     var GALLERY_CACHE_MAX_AGE_MS = 10 * 60 * 1000;
     var GALLERY_PAGE_SIZE = 25;
+    /** 右側縮圖格約 100px；首屏只急載可視區，其餘 lazy（勿把整頁 25 張都 eager） */
+    var GALLERY_EAGER_COUNT = 8;
     var galleryActiveTab = 'designs';
     var galleryOwnerDisplay = '';
     var galleryPaging = { offset: 0, hasMore: false, loading: false, observer: null, observeTimer: null, fetchGen: 0 };
@@ -5495,7 +5497,7 @@ $(document).ready(function () {
         attachPastItemRefSources($cell, (p.reference_sources && Array.isArray(p.reference_sources)) ? p.reference_sources : []);
         var $img = $('<img>').attr({ src: url, alt: displayTitle });
         if (eagerLoad) {
-            $img.attr('loading', 'eager');
+            $img.attr({ loading: 'eager', fetchpriority: 'high', decoding: 'async' });
         } else {
             $img.attr({ loading: 'lazy', decoding: 'async' });
         }
@@ -5510,7 +5512,7 @@ $(document).ready(function () {
     }
 
     function appendGalleryProducts(grid, products, eagerFirstPage) {
-        var eagerCount = eagerFirstPage ? Math.min(products.length, GALLERY_PAGE_SIZE) : 0;
+        var eagerCount = eagerFirstPage ? Math.min(products.length, GALLERY_EAGER_COUNT) : 0;
         (products || []).forEach(function (p, idx) {
             var $cell = buildPastItemWrapFromProduct(p, idx < eagerCount);
             if ($cell) grid.append($cell);
@@ -5593,7 +5595,7 @@ $(document).ready(function () {
         });
     }
 
-    function buildPastItemWrapFromAltAsset(item, tab) {
+    function buildPastItemWrapFromAltAsset(item, tab, eagerLoad) {
         var url = normalizeGalleryImageUrl(item.url);
         if (!url) return null;
         var promptText = String(item.title || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -5615,7 +5617,12 @@ $(document).ready(function () {
         if (tab === 'print' && item.sourceId) {
             $cell.attr('data-print-id', item.sourceId);
         }
-        var $img = $('<img>').attr({ src: url, alt: '', loading: 'lazy', decoding: 'async' });
+        var $img = $('<img>').attr({ src: url, alt: '' });
+        if (eagerLoad) {
+            $img.attr({ loading: 'eager', fetchpriority: 'high', decoding: 'async' });
+        } else {
+            $img.attr({ loading: 'lazy', decoding: 'async' });
+        }
         $img.on('error', function () { $(this).addClass('past-item-img-error'); });
         $cell.append($('<a class="past-item" href="#" role="button">').attr('title', tip).append($img));
         $cell.append($('<p class="past-item-caption text-muted small mb-0">').attr('title', tip).text(tip));
@@ -5653,8 +5660,8 @@ $(document).ready(function () {
                 grid.append($('<p class="text-muted small mb-0">').text(emptyMsg));
                 grid.append($('<button type="button" class="btn btn-sm btn-outline-secondary mt-2 js-reload-history"><i class="fas fa-sync-alt me-1"></i>').text(tr('customProduct.reload', '重新載入')));
             } else {
-                items.forEach(function (item) {
-                    var $cell = buildPastItemWrapFromAltAsset(item, tab);
+                items.forEach(function (item, idx) {
+                    var $cell = buildPastItemWrapFromAltAsset(item, tab, idx < GALLERY_EAGER_COUNT);
                     if ($cell) grid.append($cell);
                 });
             }
