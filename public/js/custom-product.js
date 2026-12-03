@@ -5372,6 +5372,16 @@ $(document).ready(function () {
         return origin + (url.charAt(0) === '/' ? '' : '/') + url;
     }
 
+    /** 右側 ~100px 縮圖：走 /api/img-thumb（約 240px）；data:/本機相對路徑維持原樣 */
+    function galleryListThumbUrl(fullUrl) {
+        var u = normalizeGalleryImageUrl(fullUrl);
+        if (!u || u.indexOf('data:') === 0) return u;
+        if (u.indexOf('/api/img-thumb') === 0 || u.indexOf('/api/proxy-image') === 0) return u;
+        if (!/^https:\/\//i.test(u)) return u;
+        if (u.indexOf('media.matchdo.cc/') < 0 && u.indexOf('supabase.co/') < 0) return u;
+        return '/api/img-thumb?w=240&url=' + encodeURIComponent(u);
+    }
+
     function galleryProductImageUrl(p) {
         return normalizeGalleryImageUrl((p && (p.ai_generated_image_url || p.reference_image_url)) || '');
     }
@@ -5396,12 +5406,15 @@ $(document).ready(function () {
 
     function readPastItemImageUrl($wrap) {
         if (!$wrap || !$wrap.length) return '';
+        // 優先 data（原圖）；img.src 可能是 /api/img-thumb 縮圖
+        var fromData = $wrap.data('imageUrl');
+        if (fromData) return String(fromData).trim();
+        var fromAttr = String($wrap.attr('data-image-url') || '').trim();
+        if (fromAttr) return fromAttr;
         var img = $wrap.find('img').get(0);
         var fromImg = img ? String(img.currentSrc || img.src || '').trim() : '';
         if (fromImg && fromImg.indexOf('javascript:') !== 0 && fromImg !== window.location.href) return fromImg;
-        var fromData = $wrap.data('imageUrl');
-        if (fromData) return String(fromData).trim();
-        return String($wrap.attr('data-image-url') || '').trim();
+        return '';
     }
 
     function readPastItemRefSources($wrap) {
@@ -5495,14 +5508,19 @@ $(document).ready(function () {
         });
         attachPastItemImageUrl($cell, url);
         attachPastItemRefSources($cell, (p.reference_sources && Array.isArray(p.reference_sources)) ? p.reference_sources : []);
-        var $img = $('<img>').attr({ src: url, alt: displayTitle });
+        var $img = $('<img>').attr({ src: galleryListThumbUrl(url), alt: displayTitle });
         if (eagerLoad) {
             $img.attr({ loading: 'eager', fetchpriority: 'high', decoding: 'async' });
         } else {
             $img.attr({ loading: 'lazy', decoding: 'async' });
         }
         $img.on('error', function () {
-            $(this).addClass('past-item-img-error');
+            if (this.getAttribute('data-thumb-fallback') === '1') {
+                $(this).addClass('past-item-img-error');
+                return;
+            }
+            this.setAttribute('data-thumb-fallback', '1');
+            this.src = url;
         });
         $cell.append($('<a class="past-item" href="#" role="button">').attr('title', tip).append($img));
         var caption = displayTitle + gallerySeedSuffix(seedStr);
@@ -5617,13 +5635,21 @@ $(document).ready(function () {
         if (tab === 'print' && item.sourceId) {
             $cell.attr('data-print-id', item.sourceId);
         }
-        var $img = $('<img>').attr({ src: url, alt: '' });
+        var $img = $('<img>').attr({ src: galleryListThumbUrl(url), alt: '' });
         if (eagerLoad) {
             $img.attr({ loading: 'eager', fetchpriority: 'high', decoding: 'async' });
         } else {
             $img.attr({ loading: 'lazy', decoding: 'async' });
         }
-        $img.on('error', function () { $(this).addClass('past-item-img-error'); });
+        $img.on('error', function () {
+            // 縮圖失敗時退回原圖，避免整格空白
+            if (this.getAttribute('data-thumb-fallback') === '1') {
+                $(this).addClass('past-item-img-error');
+                return;
+            }
+            this.setAttribute('data-thumb-fallback', '1');
+            this.src = url;
+        });
         $cell.append($('<a class="past-item" href="#" role="button">').attr('title', tip).append($img));
         $cell.append($('<p class="past-item-caption text-muted small mb-0">').attr('title', tip).text(tip));
         if (tab === 'material_combo' && item.sourceId) {

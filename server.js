@@ -20434,6 +20434,9 @@ app.get('/api/proxy-image', (req, res) => {
     })();
 });
 
+// 列表縮圖：允許 media.matchdo.cc／Supabase，sharp 縮小後長快取（設計頁數位資產等）
+app.get('/api/img-thumb', require('./lib/img-thumb').createImgThumbHandler());
+
 // 提供 client 和 expert 目錄的靜態服務
 app.use('/client', express.static(path.join(__dirname, 'client')));
 app.use('/expert', express.static(path.join(__dirname, 'expert')));
