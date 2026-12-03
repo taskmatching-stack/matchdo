@@ -126,6 +126,7 @@
                 #media-wall-section .d-flex.flex-wrap { margin-bottom: 0.5rem; }
                 /* 網格填滿可用寬度，左右對稱、Chrome/Edge 一致；不設 max-width 讓寬螢幕也塞滿 */
                 #media-wall-grid-wrap { width: 100%; max-width: 100%; margin-left: 0; margin-right: 0; box-sizing: border-box; }
+                #media-wall-grid-wrap.mw-wall-refreshing { opacity: 0.72; transition: opacity .15s ease; pointer-events: none; }
                 /* 全部模式：每組左系列＋右 2 列（第 1 列全稿；第 2 列稿＋末格對照） */
                 #media-wall-layout { width: 100%; }
                 #media-wall-layout.d-none { display: none !important; }
@@ -1961,28 +1962,39 @@
                 var layoutFilter = currentLayoutType;
                 var savedScrollY = (!append && typeof window !== 'undefined') ? window.scrollY : 0;
                 var keepSsrShell = false;
+                var keepPreviousWall = false;
                 if (!append) {
                     mediaWallEagerImgLeft = 8;
                     if (gridWrap && gridWrap.offsetHeight > 0) gridWrap.style.minHeight = gridWrap.offsetHeight + 'px';
                     keepSsrShell = !q && !layoutFilter && !currentCategoryKey && !currentSubcategoryKey
                         && !currentTagFilters.length && mediaWallHasAnyItems()
                         && !!(grid && grid.querySelector('.media-wall-item[data-ssr="1"]'));
-                    if (!keepSsrShell) {
-                        clearMediaWallGrid();
-                        loading.classList.remove('d-none');
-                    } else {
+                    keepPreviousWall = !keepSsrShell && mediaWallHasAnyItems();
+                    if (keepSsrShell) {
                         // SSR 格線已在 HTML 露出；等 API 期間繼續顯示，避免空白／「載入中」
                         loading.classList.add('d-none');
                         setMediaWallMixedLayout(false);
+                        if (gridWrap) gridWrap.classList.add('mw-wall-refreshing');
+                    } else if (keepPreviousWall) {
+                        // 篩選時先留舊卡，資料回來再一次換掉（不要先清牆）
+                        loading.classList.add('d-none');
+                        if (gridWrap) gridWrap.classList.add('mw-wall-refreshing');
+                    } else {
+                        clearMediaWallGrid();
+                        allLoadedMixedItems = [];
+                        loading.classList.remove('d-none');
+                        if (gridWrap) gridWrap.classList.remove('mw-wall-refreshing');
                     }
-                    allLoadedMixedItems = [];
                     empty.classList.add('d-none');
                 }
                 var url = buildMediaWallUrl(page, q);
                 var fetchOpts = adminOpts.staffPreview ? { cache: 'no-store' } : { cache: 'default' };
                 function clearMediaWallLoadingShell() {
                     loading.classList.add('d-none');
-                    if (gridWrap) gridWrap.style.minHeight = '';
+                    if (gridWrap) {
+                        gridWrap.style.minHeight = '';
+                        gridWrap.classList.remove('mw-wall-refreshing');
+                    }
                     if (!append && savedScrollY > 0 && typeof window !== 'undefined') {
                         try { window.scrollTo(0, savedScrollY); } catch (scrollErr) {}
                     }
@@ -1990,6 +2002,9 @@
                 function showMediaWallLoadError() {
                     clearMediaWallLoadingShell();
                     if (!append) {
+                        // 有舊牆就保留，避免篩選失敗變成整面空白
+                        if (keepPreviousWall && mediaWallHasAnyItems()) return;
+                        clearMediaWallGrid();
                         empty.classList.remove('d-none');
                         empty.innerHTML = '無法載入作品牆，請稍後再試。<button type="button" class="btn btn-sm btn-outline-secondary ms-2" id="media-wall-retry-btn">重試</button>';
                         var retryBtn = document.getElementById('media-wall-retry-btn');
@@ -2017,7 +2032,13 @@
                     if (effectiveLayoutFilter === 'promo_scene' && currentPromoKind) {
                         items = items.filter(function (p) { return promoItemMatchesKind(p, currentPromoKind); });
                     }
-                    if (!append && items.length === 0) { empty.classList.remove('d-none'); loadMoreBtn.classList.add('d-none'); return; }
+                    if (!append && items.length === 0) {
+                        clearMediaWallGrid();
+                        allLoadedMixedItems = [];
+                        empty.classList.remove('d-none');
+                        loadMoreBtn.classList.add('d-none');
+                        return;
+                    }
                     empty.classList.add('d-none');
                     var listForLD = [];
                     var renderFrag = document.createDocumentFragment();
@@ -2030,16 +2051,12 @@
                         } catch (renderErr) { console.warn('media-wall render skip', p && p.id, renderErr); return null; }
                     }
                     if (effectiveLayoutFilter) {
-                        setMediaWallMixedLayout(false);
                         listForLD = [];
                         if (effectiveLayoutFilter === 'promo_scene' && window.MatchdoMediaWallPromoScene && typeof window.MatchdoMediaWallPromoScene.packPromoSceneItems === 'function') {
-                            grid.classList.add('mw-promo-scene-grid');
-                            applyPromoSceneGridMetrics();
                             var promoCols = promoPackColCount();
                             lastPromoPackColCount = promoCols;
                             if (append) {
                                 allLoadedPromoItems = allLoadedPromoItems.concat(items);
-                                clearMediaWallGrid();
                                 items = allLoadedPromoItems;
                             } else {
                                 allLoadedPromoItems = items.slice();
@@ -2056,8 +2073,6 @@
                                 }
                             });
                         } else {
-                            grid.classList.remove('mw-promo-scene-grid');
-                            clearPromoSceneGridMetrics();
                             items.sort(mediaWallCreatedDesc);
                             items.forEach(function (p) {
                                 var rendered = appendRenderedItem(p);
@@ -2065,9 +2080,6 @@
                             });
                         }
                     } else {
-                        setMediaWallMixedLayout(true);
-                        grid.classList.remove('mw-promo-scene-grid');
-                        clearPromoSceneGridMetrics();
                         listForLD = [];
                         if (append) {
                             allLoadedMixedItems = allLoadedMixedItems.concat(items);
@@ -2075,7 +2087,6 @@
                             allLoadedMixedItems = items.slice();
                         }
                         var mixedItems = allLoadedMixedItems;
-                        if (append) clearMediaWallGrid();
                         if (window.MatchdoMediaWallMixedLayout && typeof window.MatchdoMediaWallMixedLayout.renderMixedLayout === 'function') {
                             var mixed = window.MatchdoMediaWallMixedLayout.renderMixedLayout({
                                 items: mixedItems,
@@ -2091,6 +2102,22 @@
                             lastMixedLayoutKey = String(mk0.colCount) + 'x' + Math.round(mk0.colW || 0);
                             if (mixed.fragment && mixed.fragment.childNodes.length) renderFrag.appendChild(mixed.fragment);
                         }
+                    }
+                    // 先組好再清舊牆＋切版面，同一同步回合內換上，避免篩選時先空白
+                    clearMediaWallGrid();
+                    if (effectiveLayoutFilter) {
+                        setMediaWallMixedLayout(false);
+                        if (effectiveLayoutFilter === 'promo_scene' && window.MatchdoMediaWallPromoScene) {
+                            grid.classList.add('mw-promo-scene-grid');
+                            applyPromoSceneGridMetrics();
+                        } else {
+                            grid.classList.remove('mw-promo-scene-grid');
+                            clearPromoSceneGridMetrics();
+                        }
+                    } else {
+                        setMediaWallMixedLayout(true);
+                        grid.classList.remove('mw-promo-scene-grid');
+                        clearPromoSceneGridMetrics();
                     }
                     if (renderFrag.childNodes.length) {
                         if (effectiveLayoutFilter && grid) grid.appendChild(renderFrag);
