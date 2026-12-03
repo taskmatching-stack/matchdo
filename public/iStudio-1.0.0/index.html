@@ -1888,6 +1888,33 @@
                 if (currentLayoutType === 'promo_scene' && currentPromoKind) url += '&promo_kind=' + encodeURIComponent(currentPromoKind);
                 return url;
             }
+            var mediaWallFilterPrefetchDone = false;
+            function scheduleMediaWallFilterPrefetch() {
+                if (mediaWallFilterPrefetchDone || adminOpts.staffPreview) return;
+                var cats = (categoriesData && categoriesData.categories) || [];
+                if (!cats.length) return;
+                mediaWallFilterPrefetchDone = true;
+                var schedule = (typeof requestIdleCallback === 'function')
+                    ? function (fn) { requestIdleCallback(fn, { timeout: 4000 }); }
+                    : function (fn) { setTimeout(fn, 1200); };
+                schedule(function () {
+                    var keys = cats.slice(0, 4).map(function (c) { return (c && c.key) || ''; }).filter(Boolean);
+                    keys.forEach(function (key, i) {
+                        setTimeout(function () {
+                            if (adminOpts.staffPreview) return;
+                            var url = '/api/media-wall?per_page=' + perPage + '&page=1&lang=' + encodeURIComponent(getMediaWallLang())
+                                + '&category_key=' + encodeURIComponent(key);
+                            if (mediaWallCacheGet(url)) return;
+                            fetch(url, { cache: 'default' }).then(function (r) {
+                                if (!r.ok) throw new Error('HTTP ' + r.status);
+                                return r.json();
+                            }).then(function (data) {
+                                mediaWallCacheSet(url, data);
+                            }).catch(function () {});
+                        }, i * 450);
+                    });
+                });
+            }
             function buildMediaWallFetchOpts(baseOpts) {
                 baseOpts = baseOpts || {};
                 var opts = Object.assign({}, baseOpts);
@@ -2139,6 +2166,7 @@
                     var batchDesignCount = items.filter(function (p) { return (p.type || '') === 'user_design'; }).length;
                     var hideLoadMore = (batchDesignCount < perPage) || (effectiveLayoutFilter === 'promo_scene');
                     if (loadMoreBtn) loadMoreBtn.classList.toggle('d-none', hideLoadMore);
+                    if (!append) scheduleMediaWallFilterPrefetch();
                 }
                 function attemptFetch(retryCount) {
                     var retryScheduled = false;
@@ -2348,6 +2376,7 @@
                 renderFilterTags();
                 renderPromoKindFilters();
                 renderActiveFilterChips();
+                scheduleMediaWallFilterPrefetch();
             })();
             if (searchBtn && searchInput) {
                 searchBtn.addEventListener('click', function () {

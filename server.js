@@ -29875,19 +29875,8 @@ app.get('/api/media-wall', async (req, res) => {
 
     try {
         const internalPreview = await getRequestInternalPreviewFlag(req);
-        // 主分類篩選時：custom_products.category 可能存「主分類 key」或「子分類 key」（表單只送一個欄位），故需包含該主分類下所有子分類 key
-        let categoryKeysToMatch = filterCategoryKey ? [filterCategoryKey] : null;
-        if (filterCategoryKey) {
-            try {
-                const { data: subRows } = await supabase
-                    .from('custom_product_subcategories')
-                    .select('key')
-                    .eq('category_key', filterCategoryKey);
-                if (subRows && subRows.length) {
-                    categoryKeysToMatch = [filterCategoryKey, ...subRows.map(r => r.key).filter(Boolean)];
-                }
-            } catch (_) {}
-        }
+        // 主分類篩選時：custom_products.category 可能存「主分類 key」或「子分類 key」；短 TTL 快取子分類對照
+        const categoryKeysToMatch = await mediaWallQueries.resolveMediaWallCategoryKeysToMatch(supabase, filterCategoryKey);
 
         if (layoutOnly === 'promo_scene') {
             const promoKindActive = !!String(promoKindFilter || '').trim();
@@ -29947,10 +29936,12 @@ app.get('/api/media-wall', async (req, res) => {
             return res.json({ items: promoItems, page, per_page: perPage, filtered: clientFilterActive, tags: tagFilters, promo_kind: promoKindFilter || null });
         }
 
-        // 用戶設計 + 廠商對比：並行查詢（混合首頁不再串行等待）
+        // 用戶設計 + 對照 + 混合系列 + 系列篩選 + 資料夾：一次並行
         let userRows = [];
         let compRows = [];
         let mixedSeriesRows = [];
+        let seriesRows = [];
+        let collRows = [];
         const userRangeTo = dbOffset + (hasCategoryFilter && !clientFilterActive ? perPage : nUserLimit) - 1;
         const fetchUserRowsP = (!layoutOnly || layoutOnly === 'user_design') && nUserLimit > 0
             ? mediaWallQueries.fetchCustomProductMediaWallRows(
@@ -30062,111 +30053,11 @@ app.get('/api/media-wall', async (req, res) => {
                 buildRangeQuery: buildSeriesRangeQuery
             });
         })();
-        [userRows, compRows, mixedSeriesRows] = await Promise.all([fetchUserRowsP, fetchCompRowsP, fetchMixedSeriesRowsP]);
-        let ownerDisplayMap = {};
-        if (userRows && userRows.length) {
-            const ownerIds = [...new Set(userRows.map(p => p.owner_id).filter(Boolean))];
-            if (ownerIds.length > 0) {
-                try {
-                    const { data: profs } = await supabase.from('profiles').select('id, full_name, email').in('id', ownerIds);
-                    if (profs) profs.forEach(pr => { ownerDisplayMap[pr.id] = (pr.full_name && pr.full_name.trim()) || pr.email || ''; });
-                } catch (_) {}
-            }
-            const userRowsForTitles = await mediaWallQueries.hydrateCustomProductListTitleSemantics(supabase, userRows);
-            scheduleBatchRepairCustomProductTitlesFromMediaWallRows(userRowsForTitles);
-            userRowsForTitles.forEach(p => {
-                out.push(mapUserRowToMediaWallItem(p, ownerDisplayMap, contentLang));
-            });
-        }
-        if (compRows && compRows.length) {
-            // Batch-fetch manufacturer user_id so the lightbox can offer in-app contact
-            const compMfrIds = [...new Set(compRows.map(p => p.manufacturer_id).filter(Boolean))];
-            let compMfrMap = {};
-            if (compMfrIds.length) {
-                const { data: compMfrs } = await supabase
-                    .from('manufacturers')
-                    .select('id, user_id')
-                    .in('id', compMfrIds)
-                    .eq('is_active', true);
-                (compMfrs || []).forEach(m => { compMfrMap[m.id] = m.user_id || null; });
-            }
-            const nowIso = new Date().toISOString();
-            compRows.forEach(p => {
-                const seriesExpired = p.series_image_valid_until && p.series_image_valid_until < nowIso;
-                const imageUrl = seriesExpired ? null : (p.image_url || null);
-                const imageUrlBefore = (p.image_url_before || null);
-                if (!imageUrlBefore) return;
-                const mfrUserId = compMfrMap[p.manufacturer_id] || null;
-                out.push(stripMediaWallHeavyFields(attachDisplayTags({
-                    type: 'comparison',
-                    size: '1x1',
-                    id: p.id,
-                    manufacturer_id: p.manufacturer_id,
-                    manufacturer_user_id: mfrUserId,
-                    title: p.title || '廠商作品',
-                    image_url: imageUrl,
-                    image_url_before: imageUrlBefore,
-                    design_highlight: p.design_highlight || null,
-                    tags: Array.isArray(p.tags) ? p.tags : [],
-                    ai_tags: Array.isArray(p.ai_tags) ? p.ai_tags : [],
-                    image_semantics_json: p.image_semantics_json || null,
-                    description: p.description || null,
-                    category_key: p.category_key || null,
-                    subcategory_key: p.subcategory_key || null,
-                    link: p.manufacturer_id ? '/vendor-profile.html?id=' + encodeURIComponent(p.manufacturer_id) : '/custom/gallery.html',
-                    inspiration_url: p.id ? `/inspiration/comparison/${p.id}` : null,
-                    created_at: p.created_at || null
-                })));
-            });
-        }
-
-        if (mixedSeriesRows && mixedSeriesRows.length) {
-            const mixSeriesMfrIds = [...new Set(mixedSeriesRows.map(p => p.manufacturer_id).filter(Boolean))];
-            let mixSeriesMfrMap = {};
-            if (mixSeriesMfrIds.length) {
-                const { data: mixSeriesMfrs } = await supabase
-                    .from('manufacturers')
-                    .select('id, user_id')
-                    .in('id', mixSeriesMfrIds)
-                    .eq('is_active', true);
-                (mixSeriesMfrs || []).forEach(m => { mixSeriesMfrMap[m.id] = m.user_id || null; });
-            }
-            const nowIsoMix = new Date().toISOString();
-            mixedSeriesRows.forEach(p => {
-                const seriesExpired = p.series_image_valid_until && p.series_image_valid_until < nowIsoMix;
-                const imageUrl = seriesExpired ? null : (p.image_url || null);
-                const seriesUrls = (Array.isArray(p.series_image_urls) && p.series_image_urls.length) ? (seriesExpired ? [] : p.series_image_urls) : (imageUrl ? [imageUrl] : []);
-                if (!seriesUrls.length) return;
-                const mfrUserId = mixSeriesMfrMap[p.manufacturer_id] || null;
-                out.push(stripMediaWallHeavyFields(attachDisplayTags({
-                    type: 'series',
-                    size: '1x2',
-                    id: p.id,
-                    manufacturer_id: p.manufacturer_id,
-                    manufacturer_user_id: mfrUserId,
-                    title: p.title || '廠商作品',
-                    image_url: imageUrl,
-                    design_highlight: p.design_highlight || null,
-                    tags: Array.isArray(p.tags) ? p.tags : [],
-                    ai_tags: Array.isArray(p.ai_tags) ? p.ai_tags : [],
-                    image_semantics_json: p.image_semantics_json || null,
-                    description: p.description || null,
-                    category_key: p.category_key || null,
-                    subcategory_key: p.subcategory_key || null,
-                    link: p.manufacturer_id ? '/vendor-profile.html?id=' + encodeURIComponent(p.manufacturer_id) : '/custom/gallery.html',
-                    inspiration_url: p.id ? `/inspiration/series/${p.id}` : null,
-                    created_at: p.created_at || null,
-                    series_image_urls: seriesUrls
-                })));
-            });
-        }
-
-        // 系列圖專用：篩選「系列圖」或「資料夾」時皆查 image_url_before 為 null 的廠商作品（與資料夾整合為同一種）
-        let seriesRows = [];
-        if ((layoutOnly === 'series' || layoutOnly === 'collection') && nSeriesLimit > 0) {
+        const fetchSeriesOnlyRowsP = (async () => {
+            if (!((layoutOnly === 'series' || layoutOnly === 'collection') && nSeriesLimit > 0)) return [];
             try {
                 const seriesSelect = 'id, manufacturer_id, title, image_url, design_highlight, tags, ai_tags, image_semantics_json, description, show_on_media_wall, category_key, subcategory_key, series_image_valid_until, series_image_urls, created_at';
-                async function buildSeriesRangeQuery(from, to) {
+                async function buildSeriesOnlyRangeQuery(from, to) {
                     if (hasCategoryFilter && categoryKeysToMatch && categoryKeysToMatch.length) {
                         let seriesQuery = supabase
                             .from('manufacturer_portfolio')
@@ -30207,34 +30098,131 @@ app.get('/api/media-wall', async (req, res) => {
                     }
                     return { data: [], error: seriesRes.error };
                 }
-                seriesRows = await manufacturerAudience.fetchPortfolioRowsForMediaWallAudience(supabase, {
+                return await manufacturerAudience.fetchPortfolioRowsForMediaWallAudience(supabase, {
                     limit: nSeriesLimit,
                     startOffset: dbOffset,
                     internalPreview: internalPreview,
                     requireDisplayableMedia: true,
-                    buildRangeQuery: buildSeriesRangeQuery
+                    buildRangeQuery: buildSeriesOnlyRangeQuery
                 });
             } catch (seriesErr) {
                 console.warn('GET /api/media-wall 系列圖查詢:', seriesErr && seriesErr.message);
+                return [];
             }
+        })();
+        const fetchCollRowsP = (async () => {
+            if (!(!layoutOnly || layoutOnly === 'collection' || layoutOnly === 'series')) return [];
+            const collLimit = hasCategoryFilter ? Math.min(nCollectionLimit * 3, 30) : nCollectionLimit;
+            if (collLimit <= 0) return [];
+            const collRes = await supabase
+                .from('media_collections')
+                .select('id, title, slug, cover_image_url, image_urls, description, category_keys, manufacturer_id, created_at')
+                .eq('is_active', true)
+                .order('sort_order', { ascending: true })
+                .order('created_at', { ascending: false })
+                .range(dbOffset, dbOffset + collLimit - 1);
+            let raw = (collRes.data || []);
+            let canFilterByCategory = true;
+            if (collRes.error && /column|42703/i.test(String(collRes.error.message || collRes.error.code))) {
+                const simple = await supabase.from('media_collections').select('id, title, slug, cover_image_url, description, created_at').eq('is_active', true).order('sort_order', { ascending: true }).order('created_at', { ascending: false }).range(dbOffset, dbOffset + collLimit - 1);
+                raw = (simple.data || []).map(r => ({ ...r, manufacturer_id: null }));
+                canFilterByCategory = false;
+            }
+            let rows = [];
+            if (hasCategoryFilter && filterCategoryKey) {
+                if (!canFilterByCategory || !raw.length) {
+                    rows = [];
+                } else {
+                    rows = raw.filter(function (p) {
+                        const keys = p.category_keys;
+                        if (!keys || !Array.isArray(keys) || keys.length === 0) return false;
+                        return keys.indexOf(filterCategoryKey) !== -1;
+                    }).slice(0, nCollectionLimit);
+                }
+            } else {
+                rows = raw.slice(0, nCollectionLimit);
+            }
+            return manufacturerAudience.filterMediaCollectionRowsForAudience(supabase, rows, { internalPreview: internalPreview });
+        })();
+        [userRows, compRows, mixedSeriesRows, seriesRows, collRows] = await Promise.all([
+            fetchUserRowsP,
+            fetchCompRowsP,
+            fetchMixedSeriesRowsP,
+            fetchSeriesOnlyRowsP,
+            fetchCollRowsP
+        ]);
+
+        // 標題：列表已有 title／title_en／ai_tags，不再二次 hydrate image_semantics_json（省一輪 DB）
+        if (userRows && userRows.length) {
+            scheduleBatchRepairCustomProductTitlesFromMediaWallRows(userRows);
         }
-        if (seriesRows && seriesRows.length) {
-            const seriesMfrIds = [...new Set(seriesRows.map(p => p.manufacturer_id).filter(Boolean))];
-            let seriesMfrMap = {};
-            if (seriesMfrIds.length) {
-                const { data: seriesMfrs } = await supabase
-                    .from('manufacturers')
-                    .select('id, user_id')
-                    .in('id', seriesMfrIds)
-                    .eq('is_active', true);
-                (seriesMfrs || []).forEach(m => { seriesMfrMap[m.id] = m.user_id || null; });
-            }
+
+        const ownerIds = [...new Set((userRows || []).map(p => p.owner_id).filter(Boolean))];
+        const allMfrIds = [...new Set([].concat(
+            (compRows || []).map(p => p.manufacturer_id),
+            (mixedSeriesRows || []).map(p => p.manufacturer_id),
+            (seriesRows || []).map(p => p.manufacturer_id),
+            (collRows || []).map(p => p.manufacturer_id)
+        ).filter(Boolean))];
+        let ownerDisplayMap = {};
+        let sharedMfrMap = {};
+        const [profsRes, mfrsRes] = await Promise.all([
+            ownerIds.length
+                ? supabase.from('profiles').select('id, full_name, email').in('id', ownerIds)
+                : Promise.resolve({ data: [] }),
+            allMfrIds.length
+                ? supabase.from('manufacturers').select('id, user_id').in('id', allMfrIds).eq('is_active', true)
+                : Promise.resolve({ data: [] })
+        ]);
+        (profsRes.data || []).forEach(pr => {
+            ownerDisplayMap[pr.id] = (pr.full_name && pr.full_name.trim()) || pr.email || '';
+        });
+        (mfrsRes.data || []).forEach(m => { sharedMfrMap[m.id] = m.user_id || null; });
+
+        if (userRows && userRows.length) {
+            userRows.forEach(p => {
+                out.push(mapUserRowToMediaWallItem(p, ownerDisplayMap, contentLang));
+            });
+        }
+        if (compRows && compRows.length) {
             const nowIso = new Date().toISOString();
-            seriesRows.forEach(p => {
+            compRows.forEach(p => {
                 const seriesExpired = p.series_image_valid_until && p.series_image_valid_until < nowIso;
                 const imageUrl = seriesExpired ? null : (p.image_url || null);
+                const imageUrlBefore = (p.image_url_before || null);
+                if (!imageUrlBefore) return;
+                const mfrUserId = sharedMfrMap[p.manufacturer_id] || null;
+                out.push(stripMediaWallHeavyFields(attachDisplayTags({
+                    type: 'comparison',
+                    size: '1x1',
+                    id: p.id,
+                    manufacturer_id: p.manufacturer_id,
+                    manufacturer_user_id: mfrUserId,
+                    title: p.title || '廠商作品',
+                    image_url: imageUrl,
+                    image_url_before: imageUrlBefore,
+                    design_highlight: p.design_highlight || null,
+                    tags: Array.isArray(p.tags) ? p.tags : [],
+                    ai_tags: Array.isArray(p.ai_tags) ? p.ai_tags : [],
+                    image_semantics_json: p.image_semantics_json || null,
+                    description: p.description || null,
+                    category_key: p.category_key || null,
+                    subcategory_key: p.subcategory_key || null,
+                    link: p.manufacturer_id ? '/vendor-profile.html?id=' + encodeURIComponent(p.manufacturer_id) : '/custom/gallery.html',
+                    inspiration_url: p.id ? `/inspiration/comparison/${p.id}` : null,
+                    created_at: p.created_at || null
+                })));
+            });
+        }
+
+        if (mixedSeriesRows && mixedSeriesRows.length) {
+            const nowIsoMix = new Date().toISOString();
+            mixedSeriesRows.forEach(p => {
+                const seriesExpired = p.series_image_valid_until && p.series_image_valid_until < nowIsoMix;
+                const imageUrl = seriesExpired ? null : (p.image_url || null);
                 const seriesUrls = (Array.isArray(p.series_image_urls) && p.series_image_urls.length) ? (seriesExpired ? [] : p.series_image_urls) : (imageUrl ? [imageUrl] : []);
-                const mfrUserId = seriesMfrMap[p.manufacturer_id] || null;
+                if (!seriesUrls.length) return;
+                const mfrUserId = sharedMfrMap[p.manufacturer_id] || null;
                 out.push(stripMediaWallHeavyFields(attachDisplayTags({
                     type: 'series',
                     size: '1x2',
@@ -30258,59 +30246,42 @@ app.get('/api/media-wall', async (req, res) => {
             });
         }
 
-        // 資料夾：與系列圖整合為同一種，回傳 type=series；篩選「系列圖」或「資料夾」時皆會查
-        let collRows = [];
-        if (!layoutOnly || layoutOnly === 'collection' || layoutOnly === 'series') {
-        const collLimit = hasCategoryFilter ? Math.min(nCollectionLimit * 3, 30) : nCollectionLimit;
-        if (collLimit > 0) {
-            const collRes = await supabase
-                .from('media_collections')
-                .select('id, title, slug, cover_image_url, image_urls, description, category_keys, manufacturer_id, created_at')
-                .eq('is_active', true)
-                .order('sort_order', { ascending: true })
-                .order('created_at', { ascending: false })
-                .range(dbOffset, dbOffset + collLimit - 1);
-            let raw = (collRes.data || []);
-            let canFilterByCategory = true;
-            if (collRes.error && /column|42703/i.test(String(collRes.error.message || collRes.error.code))) {
-                const simple = await supabase.from('media_collections').select('id, title, slug, cover_image_url, description, created_at').eq('is_active', true).order('sort_order', { ascending: true }).order('created_at', { ascending: false }).range(dbOffset, dbOffset + collLimit - 1);
-                raw = (simple.data || []).map(r => ({ ...r, manufacturer_id: null }));
-                canFilterByCategory = false;
-            }
-            if (hasCategoryFilter && filterCategoryKey) {
-                if (!canFilterByCategory || !raw.length) {
-                    collRows = [];
-                } else {
-                    // 只顯示 category_keys 含有該主分類 key 的資料夾；沒設分類的資料夾一律不顯示
-                    collRows = raw.filter(function (p) {
-                        const keys = p.category_keys;
-                        if (!keys || !Array.isArray(keys) || keys.length === 0) return false;
-                        return keys.indexOf(filterCategoryKey) !== -1;
-                    }).slice(0, nCollectionLimit);
-                }
-            } else {
-                collRows = raw.slice(0, nCollectionLimit);
-            }
-            collRows = await manufacturerAudience.filterMediaCollectionRowsForAudience(supabase, collRows, { internalPreview: internalPreview });
+        if (seriesRows && seriesRows.length) {
+            const nowIso = new Date().toISOString();
+            seriesRows.forEach(p => {
+                const seriesExpired = p.series_image_valid_until && p.series_image_valid_until < nowIso;
+                const imageUrl = seriesExpired ? null : (p.image_url || null);
+                const seriesUrls = (Array.isArray(p.series_image_urls) && p.series_image_urls.length) ? (seriesExpired ? [] : p.series_image_urls) : (imageUrl ? [imageUrl] : []);
+                const mfrUserId = sharedMfrMap[p.manufacturer_id] || null;
+                out.push(stripMediaWallHeavyFields(attachDisplayTags({
+                    type: 'series',
+                    size: '1x2',
+                    id: p.id,
+                    manufacturer_id: p.manufacturer_id,
+                    manufacturer_user_id: mfrUserId,
+                    title: p.title || '廠商作品',
+                    image_url: imageUrl,
+                    design_highlight: p.design_highlight || null,
+                    tags: Array.isArray(p.tags) ? p.tags : [],
+                    ai_tags: Array.isArray(p.ai_tags) ? p.ai_tags : [],
+                    image_semantics_json: p.image_semantics_json || null,
+                    description: p.description || null,
+                    category_key: p.category_key || null,
+                    subcategory_key: p.subcategory_key || null,
+                    link: p.manufacturer_id ? '/vendor-profile.html?id=' + encodeURIComponent(p.manufacturer_id) : '/custom/gallery.html',
+                    inspiration_url: p.id ? `/inspiration/series/${p.id}` : null,
+                    created_at: p.created_at || null,
+                    series_image_urls: seriesUrls
+                })));
+            });
         }
-        }
-        // Batch-fetch manufacturer user_id for collections that have manufacturer_id
-        const collMfrIds = [...new Set(collRows.map(p => p.manufacturer_id).filter(Boolean))];
-        let collMfrMap = {};
-        if (collMfrIds.length) {
-            const { data: collMfrs } = await supabase
-                .from('manufacturers')
-                .select('id, user_id')
-                .in('id', collMfrIds)
-                .eq('is_active', true);
-            (collMfrs || []).forEach(m => { collMfrMap[m.id] = m.user_id || null; });
-        }
-        // 資料夾（media_collections）用 type=collection，與廠商系列圖 type=series 區分，前端篩選「系列圖／資料夾」才正確
-        collRows.forEach(p => {
+
+        // 資料夾（media_collections）用 type=collection，與廠商系列圖 type=series 區分
+        (collRows || []).forEach(p => {
             const cover = p.cover_image_url || null;
             const imageUrls = (p.image_urls && Array.isArray(p.image_urls) && p.image_urls.length > 0) ? p.image_urls : (cover ? [cover] : []);
             const mfrId = p.manufacturer_id || null;
-            const mfrUserId = collMfrMap[mfrId] || null;
+            const mfrUserId = sharedMfrMap[mfrId] || null;
             out.push({
                 type: 'collection',
                 size: '1x2',
