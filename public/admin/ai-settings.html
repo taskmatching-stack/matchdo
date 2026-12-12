@@ -85,9 +85,13 @@
               <p class="form-text small text-muted mb-3">產品攝影固定走 FLUX（沒有 Gemini 切換）。模型<strong>只給商攝產品</strong>，不跟設計頁／廠商「情境圖」共用。未存前仍沿用情境圖槽 <code>bfl_flux_model_promo_image</code>。</p>
               <div class="row g-3">
                 <div class="col-md-8">
+              <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_camera_product">
+                <div class="col-md-8">
                   <label class="form-label small mb-1" for="bflFluxModelPromoCameraProduct">FLUX 模型</label>
                   <input type="text" id="bflFluxModelPromoCameraProduct" class="form-control form-control-sm font-monospace" placeholder="flux-2-pro" autocomplete="off" />
                   <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_camera_product</code> — 僅商攝產品攝影</p>
+                </div>
+              </div>
                 </div>
               </div>
             </div>
@@ -130,9 +134,13 @@
                     <p class="form-text small text-muted mb-0"><code>gemini_model_promo_portrait</code></p>
                   </div>
                   <div class="col-md-6">
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_clear">
+                      <div class="col-md-8">
                     <label class="form-label small mb-1" for="bflFluxModelPromoPortraitClear">FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitClear" class="form-control form-control-sm font-monospace" placeholder="flux-2-pro" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_clear</code> — 例如 flux-2-pro、flux-2-max。單獨用 FLUX 也是填這裡。</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="border rounded p-3 bg-white" id="clearPortraitFluxBackupPanel">
@@ -173,9 +181,13 @@
                     <p class="form-text small text-muted mb-0"><code>gemini_model_promo_portrait_mood</code> — 只給氛圍草稿</p>
                   </div>
                   <div class="col-md-6">
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait">
+                      <div class="col-md-8">
                     <label class="form-label small mb-1" for="bflFluxModelPromoPortrait">FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortrait" class="form-control form-control-sm font-monospace" placeholder="flux-2-max" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait</code> — 僅氛圍第二段換成像，與審核友善分開</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -195,9 +207,13 @@
                 <p class="form-text small text-muted mb-3">前台「審核友善」：給<strong>大尺度產品</strong>用（內衣、泳裝等），<strong>仍須禁止裸露</strong>。限<strong>方案三／方案四</strong>會員（管理員／測試員不受限）。① FLUX 文生空景 ② Grok 將人像融入場景 ③ 可選：再開第三階段，用 Grok 套攝影光影（開關仍獨立）。解析度 1／4 MP；點數在 <a href="/admin/membership.html">會員／點數</a> 獨立設，不套訂閱 −5。</p>
                 <div class="row g-3">
                   <div class="col-md-6">
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment">
+                      <div class="col-md-8">
                     <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperiment">空景 · FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="flux-2-max" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment</code></p>
+                      </div>
+                    </div>
                   </div>
                   <div class="col-md-6">
                     <label class="form-label small mb-1" for="grokImagineModelPromoPortraitExperiment">放入人物 · Grok 模型</label>
@@ -267,9 +283,13 @@
                     <p class="form-text small text-muted mb-0"><code>gemini_model_promo_portrait_hybrid</code></p>
                   </div>
                   <div class="col-md-6">
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_hybrid">
+                      <div class="col-md-8">
                     <label class="form-label small mb-1" for="bflFluxModelPromoPortraitHybrid">空景 · FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitHybrid" class="form-control form-control-sm font-monospace" placeholder="flux-2-max" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_hybrid</code></p>
+                      </div>
+                    </div>
                   </div>
                   <div class="col-md-6">
                     <label class="form-label small mb-1" for="promoPortraitHybridStage3Enabled">第三階段・光影融合</label>
@@ -280,9 +300,13 @@
                     <p class="form-text small text-muted mb-0"><code>promo_portrait_hybrid_stage3_enabled</code> — 只吃第二段成品，<strong>不再送人像參考圖</strong></p>
                   </div>
                   <div class="col-md-6">
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_hybrid_stage3">
+                      <div class="col-md-8">
                     <label class="form-label small mb-1" for="bflFluxModelPromoPortraitHybridStage3">第三階段 · FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitHybridStage3" class="form-control form-control-sm font-monospace" placeholder="flux-2-klein-9b" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_hybrid_stage3</code> — 可填 <code>flux-2-klein-9b</code>／<code>flux-2-pro</code>／<code>flux-2-max</code></p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -306,9 +330,13 @@
                   <p class="form-text small text-muted mb-0"><code>gemini_model_promo_space_eye_level</code> — 手填 model id</p>
                 </div>
                 <div class="col-md-4">
+              <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_space_eye_level">
+                <div class="col-md-8">
                   <label class="form-label small mb-1" for="bflFluxModelPromoSpaceEyeLevel">FLUX 模型名稱</label>
                   <input type="text" id="bflFluxModelPromoSpaceEyeLevel" class="form-control form-control-sm font-monospace" placeholder="flux-2-max" autocomplete="off" />
                   <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_space_eye_level</code> — 手填 model id</p>
+                </div>
+              </div>
                 </div>
               </div>
             </div>
@@ -435,51 +463,55 @@
         <div class="card mb-3 border-success">
           <div class="card-body">
             <h6 class="card-title">FLUX 生圖模型（Black Forest Labs）</h6>
-            <p class="form-text small text-muted mb-3">手填 BFL model id（例 <code>flux-2-pro</code>、<code>flux-3.1-image</code>、<code>flux-3-image-klein</code>）。寫入 <code>payment_config</code>；未儲存前用程式預設 <code>flux-2-pro</code>。選 <code>flux-3.1-image</code> 時會走 <code>POST /v1/flux-3.1-image</code>，並套用下方模式。</p>
-            <div class="mb-3 row g-2 align-items-end">
-              <div class="col-md-4">
-                <label class="form-label small mb-1" for="bflFlux31Mode">FLUX 3.1 模式</label>
-                <select id="bflFlux31Mode" class="form-select form-select-sm">
-                  <option value="quality">quality（細節／多參考，預設）</option>
-                  <option value="fast">fast（較快、大量）</option>
-                </select>
-                <p class="form-text small text-muted mb-0"><code>bfl_flux_3_1_mode</code> — 僅 <code>flux-3.1-image</code> 生圖有效</p>
-              </div>
-            </div>
-            <div class="mb-3">
+            <p class="form-text small text-muted mb-3">手填 BFL model id（例 <code>flux-2-pro</code>、<code>flux-2-klein-9b</code>、<code>flux-3.1-image</code>）。<strong>3.1 模式</strong>（quality／fast）僅在該列 model 填 <code>flux-3.1-image</code> 時出現；Klein、2.x／3.0 等無此選項。</p>
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_generate">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">訂製設計頁生圖</label>
               <input type="text" id="bflFluxModelGenerate" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_generate</code> — 文生圖／多參考生圖</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_official">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">官方版型參考生圖</label>
               <input type="text" id="bflFluxModelOfficial" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_official</code> — 參考含官方版型時使用（未設則與設計頁相同）</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_vendor_product">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">廠商產品 AI 重繪</label>
               <input type="text" id="bflFluxModelVendorProduct" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_vendor_product</code> — 數位原型／零件白底重繪</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_vendor_material">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">廠商材料／材料組合 FLUX 備援</label>
               <input type="text" id="bflFluxModelVendorMaterial" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_vendor_material</code> — 材料 AI 重繪與材料組合在備援／強制 FLUX 時使用</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_scene_pattern">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">實境模擬／圖樣提取 FLUX 備援</label>
               <input type="text" id="bflFluxModelScenePattern" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_scene_pattern</code> — 實境合成、圖樣提取在備援／強制 FLUX 時使用</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_design_to_physical">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">寫實化</label>
               <input type="text" id="bflFluxModelDesignToPhysical" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_design_to_physical</code> — 設計頁／廠商寫實化（獨立槽，勿與產品重繪混用）</p>
+              </div>
             </div>
-            <div class="mb-3">
+            <div class="row g-2 mb-3 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_image">
+              <div class="col-md-8 col-lg-9">
               <label class="form-label small mb-1">產品情境圖</label>
               <input type="text" id="bflFluxModelPromoImage" class="form-control form-control-sm" placeholder="flux-2-pro" />
               <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_image</code> — 設計頁／廠商「情境圖」TAB（獨立槽；商攝產品攝影在上方商攝卡片）</p>
+              </div>
             </div>
             <p class="form-text small text-muted mb-3">商攝導演（產品／空間平視／人像清晰與氛圍）的 FLUX 模型名稱請在上方「商攝導演・引擎＋模型名稱」卡片設定。此卡片<strong>只存 FLUX</strong>，與人像審核友善的 Grok 無關。</p>
             <button type="button" class="btn btn-sm btn-success" id="btnSaveBflFluxConfig">儲存 FLUX 模型</button>
@@ -575,6 +607,76 @@
         }, 8000);
       }
     }
+  }
+  function flux31ModePaymentKey(fluxModelKey) {
+    return 'bfl_flux_3_1_mode_' + String(fluxModelKey || '').replace(/^bfl_flux_model_/, '');
+  }
+  function isFlux31ImageModelId(raw) {
+    return String(raw || '').trim().toLowerCase() === 'flux-3.1-image';
+  }
+  function fluxModelInputInRow(row) {
+    return row ? row.querySelector('input.form-control[id^="bflFlux"]') : null;
+  }
+  function syncFlux31ModeColumnVisibility(row) {
+    var col = row && row.querySelector('.flux-31-mode-col');
+    if (!col) return;
+    var inp = fluxModelInputInRow(row);
+    col.style.display = (inp && isFlux31ImageModelId(inp.value)) ? '' : 'none';
+  }
+  function syncAllFlux31ModeColumnVisibility() {
+    document.querySelectorAll('.flux-model-row[data-bfl-flux-model-key]').forEach(syncFlux31ModeColumnVisibility);
+  }
+  function wireFlux31ModeVisibilityListeners() {
+    document.querySelectorAll('.flux-model-row[data-bfl-flux-model-key]').forEach(function (row) {
+      var inp = fluxModelInputInRow(row);
+      if (!inp || inp.getAttribute('data-flux31-vis-bound')) return;
+      inp.setAttribute('data-flux31-vis-bound', '1');
+      var sync = function () { syncFlux31ModeColumnVisibility(row); };
+      inp.addEventListener('input', sync);
+      inp.addEventListener('change', sync);
+    });
+  }
+  function mountFlux31ModeSelects() {
+    document.querySelectorAll('.flux-model-row[data-bfl-flux-model-key]').forEach(function (row) {
+      var modelKey = row.getAttribute('data-bfl-flux-model-key');
+      if (!modelKey || row.querySelector('.bfl-flux-31-mode-select')) return;
+      var col = document.createElement('div');
+      col.className = 'col-md-4 col-lg-3 flux-31-mode-col';
+      col.style.display = 'none';
+      var pk = flux31ModePaymentKey(modelKey);
+      col.innerHTML =
+        '<label class="form-label small mb-1">3.1 模式</label>' +
+        '<select class="form-select form-select-sm bfl-flux-31-mode-select" data-flux-model-key="' + modelKey + '">' +
+        '<option value="quality">quality</option><option value="fast">fast</option></select>' +
+        '<p class="form-text small text-muted mb-0"><code>' + pk + '</code></p>';
+      row.appendChild(col);
+    });
+    wireFlux31ModeVisibilityListeners();
+    syncAllFlux31ModeColumnVisibility();
+  }
+  function applyFlux31ModesToForm(data) {
+    if (!data) return;
+    document.querySelectorAll('.bfl-flux-31-mode-select').forEach(function (el) {
+      var mk = el.getAttribute('data-flux-model-key');
+      if (!mk) return;
+      var pk = flux31ModePaymentKey(mk);
+      var v = data[pk];
+      if (v == null && data.bfl_flux_3_1_mode != null) v = data.bfl_flux_3_1_mode;
+      el.value = v === 'fast' ? 'fast' : 'quality';
+    });
+    syncAllFlux31ModeColumnVisibility();
+  }
+  function collectFlux31ModePayload() {
+    var out = {};
+    document.querySelectorAll('.flux-model-row[data-bfl-flux-model-key]').forEach(function (row) {
+      var mk = row.getAttribute('data-bfl-flux-model-key');
+      var inp = fluxModelInputInRow(row);
+      if (!mk || !inp || !isFlux31ImageModelId(inp.value)) return;
+      var el = row.querySelector('.bfl-flux-31-mode-select');
+      if (!el) return;
+      out[flux31ModePaymentKey(mk)] = el.value === 'fast' ? 'fast' : 'quality';
+    });
+    return out;
   }
   function flashSaveButton(btn, okLabel) {
     if (!btn) return;
@@ -804,10 +906,7 @@
     if (data.bfl_flux_model_scene_pattern != null && scene) scene.value = data.bfl_flux_model_scene_pattern;
     if (data.bfl_flux_model_design_to_physical != null && d2p) d2p.value = data.bfl_flux_model_design_to_physical;
     if (data.bfl_flux_model_promo_image != null && promo) promo.value = data.bfl_flux_model_promo_image;
-    var flux31ModeEl = document.getElementById('bflFlux31Mode');
-    if (flux31ModeEl && data.bfl_flux_3_1_mode != null) {
-      flux31ModeEl.value = data.bfl_flux_3_1_mode === 'fast' ? 'fast' : 'quality';
-    }
+    applyFlux31ModesToForm(data);
     var productCamFlux = document.getElementById('bflFluxModelPromoCameraProduct');
     if (productCamFlux) {
       var savedProduct = data.saved_in_db && data.saved_in_db.bfl_flux_model_promo_camera_product;
@@ -1109,6 +1208,7 @@
       })(),
       bfl_flux_model_promo_space_eye_level: (fSpaceEye && fSpaceEye.value.trim()) || 'flux-2-max'
     };
+    Object.assign(payload, collectFlux31ModePayload());
     Object.assign(payload, collectGrokConfigPayload());
     var ptsEl = document.getElementById('aiConfigPointsPromoPlanningSim');
     var ptsVal = ptsEl ? parseInt(ptsEl.value, 10) : 20;
@@ -1150,7 +1250,6 @@
   async function saveBflFluxConfig() {
     var headers = await getAuthHeaders();
     if (!headers.Authorization) { showMsg('請先登入', true); return; }
-    var flux31ModeSel = document.getElementById('bflFlux31Mode');
     var payload = {
       bfl_flux_model_generate: (document.getElementById('bflFluxModelGenerate') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_official: (document.getElementById('bflFluxModelOfficial') || {}).value.trim() || 'flux-2-pro',
@@ -1158,9 +1257,9 @@
       bfl_flux_model_vendor_material: (document.getElementById('bflFluxModelVendorMaterial') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_scene_pattern: (document.getElementById('bflFluxModelScenePattern') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_design_to_physical: (document.getElementById('bflFluxModelDesignToPhysical') || {}).value.trim() || 'flux-2-pro',
-      bfl_flux_model_promo_image: (document.getElementById('bflFluxModelPromoImage') || {}).value.trim() || 'flux-2-pro',
-      bfl_flux_3_1_mode: (flux31ModeSel && flux31ModeSel.value === 'fast') ? 'fast' : 'quality'
+      bfl_flux_model_promo_image: (document.getElementById('bflFluxModelPromoImage') || {}).value.trim() || 'flux-2-pro'
     };
+    Object.assign(payload, collectFlux31ModePayload());
     var btn = document.getElementById('btnSaveBflFluxConfig');
     btn.disabled = true;
     try {
@@ -1413,6 +1512,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function() {
+    mountFlux31ModeSelects();
     updateLoginStatus();
     document.getElementById('logoutBtn')?.addEventListener('click', function() {
       if (window.AuthService && typeof AuthService.signOut === 'function') AuthService.signOut();

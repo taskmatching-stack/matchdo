@@ -2246,7 +2246,8 @@ async function generatePromoPortraitImageWithFlux(imageRefs, promptText, geminiO
         {
             promptUpsampling: promptUpsampling,
             skipPromptTranslation: true,
-            safetyTolerance: safetyTolerance
+            safetyTolerance: safetyTolerance,
+            fluxConfigKey: fluxConfigKey
         }
     );
     if (!rawBuffer || !rawBuffer.length) throw new Error('生成失敗，請稍後再試');
@@ -2327,7 +2328,7 @@ async function generatePromoPortraitFluxTextToImage(promptText, geminiOpts, flux
         seed,
         'jpeg',
         process.env.BFL_API_KEY,
-        { promptUpsampling: false }
+        { promptUpsampling: false, fluxConfigKey: configKey }
     );
     if (!rawBuffer || !rawBuffer.length) throw new Error('生成失敗，請稍後再試');
     const native = await promoSpaceGemini.measurePromoSpaceImageDimensions(rawBuffer);
@@ -3110,6 +3111,7 @@ async function generatePromoSpaceEyeLevelImageWithFlux(layoutImage, promptText, 
     const endpointUrl = getBflPlaygroundEndpoint(fluxModel);
     const bufferRaw = await generateImageWithFlux2Pro(prompt, refs, null, 'jpeg', {
         endpointUrl: endpointUrl,
+        fluxConfigKey: 'bfl_flux_model_promo_space_eye_level',
         width: fluxSize.width,
         height: fluxSize.height,
         promptUpsampling: false
@@ -10877,6 +10879,7 @@ async function optimizeMaterialDualColorWithFlux(fileBuffer, mainMaterial, accen
     });
     const fluxOpts = {
         endpointUrl: await getBflFluxEndpointForConfigKey('bfl_flux_model_vendor_material'),
+        fluxConfigKey: 'bfl_flux_model_vendor_material',
         width: 1024,
         height: 1024,
         skipPromptTranslation: true,
@@ -11295,6 +11298,7 @@ async function optimizePrintAssetWithFlux(fileBuffer, printType) {
     const prompt = buildPrintAssetOptimizePrompt(printType);
     const fluxOpts = {
         endpointUrl: await getBflFluxEndpointForConfigKey('bfl_flux_model_vendor_material'),
+        fluxConfigKey: 'bfl_flux_model_vendor_material',
         width: 1024,
         height: 1024,
         skipPromptTranslation: true,
@@ -11545,6 +11549,7 @@ async function runDesignToPhysicalFlux(fileBuffer, mimeType, userExtra, category
     const fluxSafetyTolerance = await resolveFluxSafetyToleranceFromCategoryPair(categoryKey, subcategoryKey);
     const fluxOpts = {
         endpointUrl: await getBflFluxEndpointForConfigKey('bfl_flux_model_design_to_physical'),
+        fluxConfigKey: 'bfl_flux_model_design_to_physical',
         width: 1024,
         height: 1024,
         skipPromptTranslation: true,
@@ -17323,11 +17328,13 @@ app.get('/api/admin/ai-config', async (req, res) => {
             'gemini_image_max_concurrent',
             ...engineKeys,
             ...Object.keys(BFL_FLUX_MODEL_CONFIG),
-            'bfl_flux_3_1_mode'
+            BFL_FLUX_3_1_MODE_CONFIG_KEY,
+            ...allBflFlux31ModePaymentKeys()
         ];
         const { data: rows } = await supabase.from('payment_config').select('key, value').in('key', configKeys);
         const byKey = (rows || []).reduce((o, r) => { o[r.key] = r.value?.trim?.(); return o; }, {});
         const bfl = resolveBflFluxModelsFromRows(rows);
+        const flux31 = resolveBflFlux31ModesFromByKey(byKey);
         const vendorEngine = await getVendorAssetOptimizeEngine();
         const comboEngine = await getMaterialDualColorEngine();
         const printEngine = await getPrintAssetEngine();
@@ -17417,7 +17424,8 @@ app.get('/api/admin/ai-config', async (req, res) => {
             gemini_image_max_per_day: geminiImageLim.maxPerDay,
             gemini_image_max_concurrent: geminiImageLim.maxConcurrent,
             ...bfl.models,
-            bfl_flux_3_1_mode: normalizeBflFlux31Mode(byKey.bfl_flux_3_1_mode || 'quality'),
+            ...flux31.modes,
+            bfl_flux_3_1_mode: flux31.legacy,
             bfl_flux_model_defaults: BFL_FLUX_MODEL_CONFIG,
             saved_in_db: {
                 gemini_model: !!byKey.gemini_model,
@@ -17461,6 +17469,7 @@ app.get('/api/admin/ai-config', async (req, res) => {
                 gemini_image_max_per_day: !!byKey.gemini_image_max_per_day,
                 gemini_image_max_concurrent: !!byKey.gemini_image_max_concurrent,
                 bfl_flux_3_1_mode: !!byKey.bfl_flux_3_1_mode,
+                ...flux31.saved_modes,
                 ...bfl.saved_in_db
             }
         });
@@ -17705,9 +17714,19 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
             upserts.push({ key, value: raw, updated_at: now });
         }
         if (body.bfl_flux_3_1_mode !== undefined) {
-            const mode = normalizeBflFlux31Mode(body.bfl_flux_3_1_mode);
-            upserts.push({ key: BFL_FLUX_3_1_MODE_CONFIG_KEY, value: mode, updated_at: now });
-            _bflFlux31ModeCache.at = 0;
+            upserts.push({
+                key: BFL_FLUX_3_1_MODE_CONFIG_KEY,
+                value: normalizeBflFlux31Mode(body.bfl_flux_3_1_mode),
+                updated_at: now
+            });
+        }
+        for (const modeKey of allBflFlux31ModePaymentKeys()) {
+            if (body[modeKey] === undefined) continue;
+            upserts.push({
+                key: modeKey,
+                value: normalizeBflFlux31Mode(body[modeKey]),
+                updated_at: now
+            });
         }
         for (const key of Object.keys(BFL_FLUX_MODEL_CONFIG)) {
             if (body[key] === undefined) continue;
@@ -17733,6 +17752,7 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
         }
         await loadGeminiImageLimitsFromDb();
         _grokImagineLimitCache.at = 0;
+        invalidateBflFlux31ModeCache();
         const keys = [...new Set(upserts.map((u) => u.key))];
         const { data: rows, error: readErr } = await supabase.from('payment_config').select('key, value').in('key', keys);
         if (readErr) {
@@ -17844,9 +17864,7 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
             gemini_image_max_concurrent: byKey.gemini_image_max_concurrent != null
                 ? parseOptionalIntInRange(byKey.gemini_image_max_concurrent, 1, 16)
                 : null,
-            bfl_flux_3_1_mode: body.bfl_flux_3_1_mode !== undefined
-                ? normalizeBflFlux31Mode(byKey.bfl_flux_3_1_mode || body.bfl_flux_3_1_mode)
-                : null,
+            ...resolveBflFlux31ModesFromByKey(byKey).modes,
             ...bfl.models
         });
     } catch (e) {
@@ -21788,25 +21806,60 @@ const BFL_PLAYGROUND_MODELS = {
 };
 
 const BFL_FLUX_3_1_MODE_CONFIG_KEY = 'bfl_flux_3_1_mode';
-let _bflFlux31ModeCache = { at: 0, mode: 'quality' };
+let _bflFlux31ModeCacheByKey = { at: 0, byModelKey: null, legacy: 'quality' };
 
 function normalizeBflFlux31Mode(raw) {
     const v = String(raw || '').trim().toLowerCase();
     return v === 'fast' ? 'fast' : 'quality';
 }
 
-async function getBflFlux31Mode() {
+function bflFlux31ModePaymentKeyForModelKey(fluxModelConfigKey) {
+    const suffix = String(fluxModelConfigKey || '').trim().replace(/^bfl_flux_model_/, '');
+    return 'bfl_flux_3_1_mode_' + suffix;
+}
+
+function allBflFlux31ModePaymentKeys() {
+    return Object.keys(BFL_FLUX_MODEL_CONFIG).map(bflFlux31ModePaymentKeyForModelKey);
+}
+
+function resolveBflFlux31ModesFromByKey(byKey) {
+    const legacy = normalizeBflFlux31Mode(byKey && byKey[BFL_FLUX_3_1_MODE_CONFIG_KEY]);
+    const modes = {};
+    const saved_modes = {};
+    Object.keys(BFL_FLUX_MODEL_CONFIG).forEach((modelKey) => {
+        const pk = bflFlux31ModePaymentKeyForModelKey(modelKey);
+        modes[pk] = normalizeBflFlux31Mode(byKey && byKey[pk] != null ? byKey[pk] : legacy);
+        saved_modes[pk] = !!(byKey && byKey[pk]);
+    });
+    return { modes, saved_modes, legacy };
+}
+
+function invalidateBflFlux31ModeCache() {
+    _bflFlux31ModeCacheByKey.at = 0;
+}
+
+async function getBflFlux31ModeForConfigKey(fluxModelConfigKey) {
     const now = Date.now();
-    if (_bflFlux31ModeCache.at && now - _bflFlux31ModeCache.at < 60000) {
-        return _bflFlux31ModeCache.mode;
+    if (!_bflFlux31ModeCacheByKey.at || now - _bflFlux31ModeCacheByKey.at > 60000) {
+        const keys = [...allBflFlux31ModePaymentKeys(), BFL_FLUX_3_1_MODE_CONFIG_KEY];
+        try {
+            const { data: rows } = await supabase.from('payment_config').select('key, value').in('key', keys);
+            const byKey = (rows || []).reduce((o, r) => { o[r.key] = r.value?.trim?.(); return o; }, {});
+            const resolved = resolveBflFlux31ModesFromByKey(byKey);
+            const byModelKey = {};
+            Object.keys(BFL_FLUX_MODEL_CONFIG).forEach((modelKey) => {
+                const pk = bflFlux31ModePaymentKeyForModelKey(modelKey);
+                byModelKey[modelKey] = resolved.modes[pk];
+            });
+            _bflFlux31ModeCacheByKey = { at: now, byModelKey, legacy: resolved.legacy };
+        } catch (_) {
+            _bflFlux31ModeCacheByKey = { at: now, byModelKey: {}, legacy: 'quality' };
+        }
     }
-    let mode = 'quality';
-    try {
-        const { data: row } = await supabase.from('payment_config').select('value').eq('key', BFL_FLUX_3_1_MODE_CONFIG_KEY).maybeSingle();
-        if (row && row.value != null) mode = normalizeBflFlux31Mode(row.value);
-    } catch (_) {}
-    _bflFlux31ModeCache = { at: now, mode };
-    return mode;
+    const k = String(fluxModelConfigKey || '').trim();
+    return (_bflFlux31ModeCacheByKey.byModelKey && _bflFlux31ModeCacheByKey.byModelKey[k])
+        || _bflFlux31ModeCacheByKey.legacy
+        || 'quality';
 }
 
 /** @returns {'flux2'|'flux3'|'flux31'} */
@@ -21829,12 +21882,14 @@ function mapBflApiReferenceImages(referenceImages, maxCount) {
     });
 }
 
-async function applyBflFlux31ModeIfNeeded(body, endpointUrl, modeOverride) {
+async function applyBflFlux31ModeIfNeeded(body, endpointUrl, opts) {
     if (getBflFluxEndpointFamily(endpointUrl) !== 'flux31') return;
-    let mode = modeOverride;
-    if (mode !== 'fast' && mode !== 'quality') {
-        mode = await getBflFlux31Mode();
+    const o = opts && typeof opts === 'object' ? opts : {};
+    let mode = o.flux31Mode;
+    if (mode !== 'fast' && mode !== 'quality' && o.fluxConfigKey) {
+        mode = await getBflFlux31ModeForConfigKey(o.fluxConfigKey);
     }
+    if (mode !== 'fast' && mode !== 'quality') mode = 'quality';
     body.mode = mode;
 }
 
@@ -21990,7 +22045,10 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
         )
     };
     appendBflFluxSeedIfSupported(body, endpoint, seed);
-    await applyBflFlux31ModeIfNeeded(body, endpoint, tOpts.flux31Mode);
+    await applyBflFlux31ModeIfNeeded(body, endpoint, {
+        flux31Mode: tOpts.flux31Mode,
+        fluxConfigKey: tOpts.fluxConfigKey
+    });
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22039,7 +22097,10 @@ async function generateImageWithFlux2Pro(prompt, referenceImages, seed, outputFo
     } else {
         body.images = images;
     }
-    await applyBflFlux31ModeIfNeeded(body, endpoint, opts.flux31Mode);
+    await applyBflFlux31ModeIfNeeded(body, endpoint, {
+        flux31Mode: opts.flux31Mode,
+        fluxConfigKey: opts.fluxConfigKey
+    });
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22068,6 +22129,7 @@ async function optimizeVendorAssetImageWithFlux(
         const fluxSafetyTolerance = await resolveFluxSafetyToleranceFromCategoryPair(ctx.categoryKey, ctx.subcategoryKey);
         const fluxOpts = {
             endpointUrl: await getBflFluxEndpointForConfigKey('bfl_flux_model_vendor_material'),
+            fluxConfigKey: 'bfl_flux_model_vendor_material',
             width: 1024,
             height: 1024,
             skipPromptTranslation: true,
@@ -22087,6 +22149,7 @@ async function optimizeVendorAssetImageWithFlux(
     const fluxSafetyTolerance = await resolveFluxSafetyToleranceFromCategoryPair(ctx.categoryKey, ctx.subcategoryKey);
     const fluxOpts = {
         endpointUrl: await getBflFluxEndpointForConfigKey('bfl_flux_model_vendor_product'),
+        fluxConfigKey: 'bfl_flux_model_vendor_product',
         skipPromptTranslation: true,
         safetyTolerance: fluxSafetyTolerance
     };
@@ -22117,7 +22180,10 @@ async function bflPlaygroundTextToImage(endpointUrl, prompt, width, height, seed
     if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') {
         applyBflFluxPromptRewriteBody(body, endpointUrl, extra.promptUpsampling);
     }
-    await applyBflFlux31ModeIfNeeded(body, endpointUrl, extra.flux31Mode);
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, {
+        flux31Mode: extra.flux31Mode,
+        fluxConfigKey: extra.fluxConfigKey
+    });
     const createRes = await fetch(endpointUrl, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22161,7 +22227,10 @@ async function bflPlaygroundImageEdit(endpointUrl, prompt, referenceImages, widt
     } else {
         body.images = images;
     }
-    await applyBflFlux31ModeIfNeeded(body, endpointUrl, o.flux31Mode);
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, {
+        flux31Mode: o.flux31Mode,
+        fluxConfigKey: o.fluxConfigKey
+    });
     if (o.safetyTolerance != null && Number.isFinite(Number(o.safetyTolerance))) {
         body.safety_tolerance = Math.max(0, Math.min(6, Math.round(Number(o.safetyTolerance))));
     }
@@ -23841,7 +23910,11 @@ app.post('/api/promo-image/generate', express.json({ limit: '15mb' }), async (re
                 seed,
                 'jpeg',
                 process.env.BFL_API_KEY,
-                { promptUpsampling: false, safetyTolerance: fluxSafetyTolerance }
+                {
+                    promptUpsampling: false,
+                    safetyTolerance: fluxSafetyTolerance,
+                    fluxConfigKey: 'bfl_flux_model_promo_image'
+                }
             );
         } catch (fluxErr) {
             console.error('promo-image BFL:', fluxErr);
@@ -25695,6 +25768,7 @@ app.post('/api/generate-product-image', express.json({ limit: '15mb' }), async (
                 if (hasRefs) {
                     const buffer = await generateImageWithFlux2Pro(fullPrompt, fluxReferenceImages, seedNum, outputFormat, {
                         endpointUrl: fluxGenerateEndpoint,
+                        fluxConfigKey: fluxModelKey,
                         captureOut: fluxCaptureOut,
                         safetyTolerance: fluxSafetyTolerance
                     });
@@ -25702,7 +25776,7 @@ app.post('/api/generate-product-image', express.json({ limit: '15mb' }), async (
                 } else {
                     const buffer = await generateImageWithFlux2ProTextToImage(
                         fullPrompt, seedNum, outputFormat, fluxGenerateEndpoint, fluxCaptureOut,
-                        { safetyTolerance: fluxSafetyTolerance }
+                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: fluxModelKey }
                     );
                     if (buffer) { imageData = buffer.toString('base64'); usedFlux = true; }
                 }
@@ -25956,7 +26030,10 @@ app.post('/api/admin/playground-generate', express.json(), async (req, res) => {
             : (referenceImage && typeof referenceImage === 'string' && referenceImage.length > 0 ? [referenceImage] : []);
         refList = (await normalizeReferenceImagesForFlux(refList.slice(0, refMax).filter(Boolean)));
 
-        const pgExtra = flux31Mode ? { flux31Mode } : {};
+        const pgExtra = {
+            flux31Mode,
+            fluxConfigKey: 'bfl_flux_model_generate'
+        };
         let buffer;
         if (refList.length > 0) {
             buffer = await bflPlaygroundImageEdit(endpointUrl, rawPrompt, refList, w, h, seedNum, outputFormat, BFL_API_KEY, pgExtra);
@@ -36648,13 +36725,14 @@ app.post('/api/embed/simulator/generate', express.json({ limit: '15mb' }), async
                 if (hasRefs) {
                     const buffer = await generateImageWithFlux2Pro(composed.fullPrompt, composed.fluxReferenceImages, seedNum, outputFormat, {
                         endpointUrl: fluxGenerateEndpoint,
+                        fluxConfigKey: 'bfl_flux_model_generate',
                         safetyTolerance: fluxSafetyTolerance
                     });
                     if (buffer) imageData = buffer.toString('base64');
                 } else {
                     const buffer = await generateImageWithFlux2ProTextToImage(
                         composed.fullPrompt, seedNum, outputFormat, fluxGenerateEndpoint, null,
-                        { safetyTolerance: fluxSafetyTolerance }
+                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: 'bfl_flux_model_generate' }
                     );
                     if (buffer) imageData = buffer.toString('base64');
                 }
