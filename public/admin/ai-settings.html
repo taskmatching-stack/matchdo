@@ -435,7 +435,17 @@
         <div class="card mb-3 border-success">
           <div class="card-body">
             <h6 class="card-title">FLUX 生圖模型（Black Forest Labs）</h6>
-            <p class="form-text small text-muted mb-3">手填 BFL model id（例 <code>flux-2-pro</code>、<code>flux-2-max</code>、日後 <code>flux-2-pro-preview</code>）。寫入 <code>payment_config</code>；未儲存前用程式預設 <code>flux-2-pro</code>。</p>
+            <p class="form-text small text-muted mb-3">手填 BFL model id（例 <code>flux-2-pro</code>、<code>flux-3.1-image</code>、<code>flux-3-image-klein</code>）。寫入 <code>payment_config</code>；未儲存前用程式預設 <code>flux-2-pro</code>。選 <code>flux-3.1-image</code> 時會走 <code>POST /v1/flux-3.1-image</code>，並套用下方模式。</p>
+            <div class="mb-3 row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label small mb-1" for="bflFlux31Mode">FLUX 3.1 模式</label>
+                <select id="bflFlux31Mode" class="form-select form-select-sm">
+                  <option value="quality">quality（細節／多參考，預設）</option>
+                  <option value="fast">fast（較快、大量）</option>
+                </select>
+                <p class="form-text small text-muted mb-0"><code>bfl_flux_3_1_mode</code> — 僅 <code>flux-3.1-image</code> 生圖有效</p>
+              </div>
+            </div>
             <div class="mb-3">
               <label class="form-label small mb-1">訂製設計頁生圖</label>
               <input type="text" id="bflFluxModelGenerate" class="form-control form-control-sm" placeholder="flux-2-pro" />
@@ -794,6 +804,10 @@
     if (data.bfl_flux_model_scene_pattern != null && scene) scene.value = data.bfl_flux_model_scene_pattern;
     if (data.bfl_flux_model_design_to_physical != null && d2p) d2p.value = data.bfl_flux_model_design_to_physical;
     if (data.bfl_flux_model_promo_image != null && promo) promo.value = data.bfl_flux_model_promo_image;
+    var flux31ModeEl = document.getElementById('bflFlux31Mode');
+    if (flux31ModeEl && data.bfl_flux_3_1_mode != null) {
+      flux31ModeEl.value = data.bfl_flux_3_1_mode === 'fast' ? 'fast' : 'quality';
+    }
     var productCamFlux = document.getElementById('bflFluxModelPromoCameraProduct');
     if (productCamFlux) {
       var savedProduct = data.saved_in_db && data.saved_in_db.bfl_flux_model_promo_camera_product;
@@ -1136,6 +1150,7 @@
   async function saveBflFluxConfig() {
     var headers = await getAuthHeaders();
     if (!headers.Authorization) { showMsg('請先登入', true); return; }
+    var flux31ModeSel = document.getElementById('bflFlux31Mode');
     var payload = {
       bfl_flux_model_generate: (document.getElementById('bflFluxModelGenerate') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_official: (document.getElementById('bflFluxModelOfficial') || {}).value.trim() || 'flux-2-pro',
@@ -1143,7 +1158,8 @@
       bfl_flux_model_vendor_material: (document.getElementById('bflFluxModelVendorMaterial') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_scene_pattern: (document.getElementById('bflFluxModelScenePattern') || {}).value.trim() || 'flux-2-pro',
       bfl_flux_model_design_to_physical: (document.getElementById('bflFluxModelDesignToPhysical') || {}).value.trim() || 'flux-2-pro',
-      bfl_flux_model_promo_image: (document.getElementById('bflFluxModelPromoImage') || {}).value.trim() || 'flux-2-pro'
+      bfl_flux_model_promo_image: (document.getElementById('bflFluxModelPromoImage') || {}).value.trim() || 'flux-2-pro',
+      bfl_flux_3_1_mode: (flux31ModeSel && flux31ModeSel.value === 'fast') ? 'fast' : 'quality'
     };
     var btn = document.getElementById('btnSaveBflFluxConfig');
     btn.disabled = true;

@@ -65,6 +65,14 @@
                       <option value="flux-2-flex">FLUX.2 flex</option>
                       <option value="flux-2-klein-9b">FLUX.2 klein 9B</option>
                       <option value="flux-2-klein-4b">FLUX.2 klein 4B</option>
+                      <option value="flux-3.1-image">FLUX 3.1 Image</option>
+                    </select>
+                  </div>
+                  <div class="col-auto" id="flux31ModePanel" style="display:none;">
+                    <label class="form-label small mb-0">3.1 模式</label>
+                    <select id="flux31Mode" class="form-select form-select-sm">
+                      <option value="quality" selected>quality</option>
+                      <option value="fast">fast</option>
                     </select>
                   </div>
                   <div class="col-auto">
@@ -160,6 +168,8 @@
   const refSlotsWrap = document.getElementById('refSlotsWrap');
   const refSlotAdd = document.getElementById('refSlotAdd');
   const modelEl = document.getElementById('model');
+  const flux31ModePanel = document.getElementById('flux31ModePanel');
+  const flux31ModeEl = document.getElementById('flux31Mode');
   const sizeModeEl = document.getElementById('sizeMode');
   const sizeAspect = document.getElementById('sizeAspect');
   const sizeManualPanel = document.getElementById('sizeManualPanel');
@@ -180,7 +190,19 @@
   const resultRes = document.getElementById('resultRes');
 
   const ASPECT_MAP = { '1:1': [1024,1024], '16:9': [1024,576], '9:16': [576,1024], '4:3': [1024,768], '3:4': [768,1024] };
-  const MAX_REF_IMAGES = 8;
+  function getMaxRefImages() {
+    return modelEl && modelEl.value === 'flux-3.1-image' ? 10 : 8;
+  }
+
+  function syncFlux31ModePanel() {
+    var is31 = modelEl && modelEl.value === 'flux-3.1-image';
+    if (flux31ModePanel) flux31ModePanel.style.display = is31 ? '' : 'none';
+    var max = getMaxRefImages();
+    if (refImagesList.length > max) {
+      refImagesList = refImagesList.slice(0, max);
+      renderRefSlots();
+    }
+  }
 
   let refImagesList = [];
   let refDimensions = { w: 1024, h: 1024 };
@@ -202,7 +224,7 @@
       });
     });
     if (addEl) {
-      addEl.style.display = refImagesList.length >= MAX_REF_IMAGES ? 'none' : 'flex';
+      addEl.style.display = refImagesList.length >= getMaxRefImages() ? 'none' : 'flex';
       wrap.appendChild(addEl);
     }
   }
@@ -276,7 +298,7 @@
   updateSizeModeUI();
 
   refSlotAdd.addEventListener('click', function() {
-    if (refImagesList.length >= MAX_REF_IMAGES) return;
+    if (refImagesList.length >= getMaxRefImages()) return;
     refFile.click();
   });
   refFile.addEventListener('change', function() {
@@ -284,7 +306,7 @@
     if (!files || files.length === 0) return;
     var added = 0;
     function readNext(i) {
-      if (i >= files.length || refImagesList.length >= MAX_REF_IMAGES) {
+      if (i >= files.length || refImagesList.length >= getMaxRefImages()) {
         refFile.value = '';
         updateRefDimensionsFromList();
         renderRefSlots();
@@ -339,7 +361,7 @@
       return;
     }
     const { w, h } = getWidthHeight();
-    var referenceImages = refImagesList.length > 0 ? refImagesList.slice(0, MAX_REF_IMAGES) : null;
+    var referenceImages = refImagesList.length > 0 ? refImagesList.slice(0, getMaxRefImages()) : null;
     btnGenerate.disabled = true;
     showStatus('生成中，請稍候…', false);
     resultCard.style.display = 'none';
@@ -347,15 +369,21 @@
       const res = await fetch('/api/admin/playground-generate', {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          prompt: raw,
-          referenceImages: referenceImages,
-          model: modelEl.value,
-          width: w,
-          height: h,
-          output_format: (outputFormatEl && outputFormatEl.value) ? outputFormatEl.value : 'jpeg',
-          seed: seedEl.value ? parseInt(seedEl.value, 10) : undefined
-        })
+        body: JSON.stringify((function () {
+          var payload = {
+            prompt: raw,
+            referenceImages: referenceImages,
+            model: modelEl.value,
+            width: w,
+            height: h,
+            output_format: (outputFormatEl && outputFormatEl.value) ? outputFormatEl.value : 'jpeg',
+            seed: seedEl.value ? parseInt(seedEl.value, 10) : undefined
+          };
+          if (modelEl.value === 'flux-3.1-image' && flux31ModeEl) {
+            payload.flux31_mode = flux31ModeEl.value === 'fast' ? 'fast' : 'quality';
+          }
+          return payload;
+        })())
       });
       const data = await res.json();
       if (!res.ok) {
@@ -402,6 +430,8 @@
     }
     var profile = await (AuthService.getUserProfile ? AuthService.getUserProfile() : Promise.resolve(null));
     loginStatusText.textContent = (profile && profile.role === 'tester') ? '已登入（測試員）' : '已登入（管理員）';
+    if (modelEl) modelEl.addEventListener('change', syncFlux31ModePanel);
+    syncFlux31ModePanel();
   });
 })();
   </script>

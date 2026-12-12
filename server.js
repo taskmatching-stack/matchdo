@@ -17322,7 +17322,8 @@ app.get('/api/admin/ai-config', async (req, res) => {
             'gemini_image_max_per_day',
             'gemini_image_max_concurrent',
             ...engineKeys,
-            ...Object.keys(BFL_FLUX_MODEL_CONFIG)
+            ...Object.keys(BFL_FLUX_MODEL_CONFIG),
+            'bfl_flux_3_1_mode'
         ];
         const { data: rows } = await supabase.from('payment_config').select('key, value').in('key', configKeys);
         const byKey = (rows || []).reduce((o, r) => { o[r.key] = r.value?.trim?.(); return o; }, {});
@@ -17416,6 +17417,7 @@ app.get('/api/admin/ai-config', async (req, res) => {
             gemini_image_max_per_day: geminiImageLim.maxPerDay,
             gemini_image_max_concurrent: geminiImageLim.maxConcurrent,
             ...bfl.models,
+            bfl_flux_3_1_mode: normalizeBflFlux31Mode(byKey.bfl_flux_3_1_mode || 'quality'),
             bfl_flux_model_defaults: BFL_FLUX_MODEL_CONFIG,
             saved_in_db: {
                 gemini_model: !!byKey.gemini_model,
@@ -17458,6 +17460,7 @@ app.get('/api/admin/ai-config', async (req, res) => {
                 gemini_image_max_per_10min: !!byKey.gemini_image_max_per_10min,
                 gemini_image_max_per_day: !!byKey.gemini_image_max_per_day,
                 gemini_image_max_concurrent: !!byKey.gemini_image_max_concurrent,
+                bfl_flux_3_1_mode: !!byKey.bfl_flux_3_1_mode,
                 ...bfl.saved_in_db
             }
         });
@@ -17701,13 +17704,18 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
             }
             upserts.push({ key, value: raw, updated_at: now });
         }
+        if (body.bfl_flux_3_1_mode !== undefined) {
+            const mode = normalizeBflFlux31Mode(body.bfl_flux_3_1_mode);
+            upserts.push({ key: BFL_FLUX_3_1_MODE_CONFIG_KEY, value: mode, updated_at: now });
+            _bflFlux31ModeCache.at = 0;
+        }
         for (const key of Object.keys(BFL_FLUX_MODEL_CONFIG)) {
             if (body[key] === undefined) continue;
             const raw = String(body[key]).trim();
             if (!isPlausibleBflFluxModelId(raw)) {
                 return res.status(400).json({
                     error: 'FLUX 模型 ID 格式無效：' + key,
-                    hint: '請填 BFL API model id，例如 flux-2-pro、flux-2-max、flux-2-pro-preview'
+                    hint: '請填 BFL API model id，例如 flux-2-pro、flux-3.1-image、flux-3-image-klein'
                 });
             }
             upserts.push({ key, value: raw, updated_at: now });
@@ -17835,6 +17843,9 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
                 : null,
             gemini_image_max_concurrent: byKey.gemini_image_max_concurrent != null
                 ? parseOptionalIntInRange(byKey.gemini_image_max_concurrent, 1, 16)
+                : null,
+            bfl_flux_3_1_mode: body.bfl_flux_3_1_mode !== undefined
+                ? normalizeBflFlux31Mode(byKey.bfl_flux_3_1_mode || body.bfl_flux_3_1_mode)
                 : null,
             ...bfl.models
         });
@@ -21770,8 +21781,67 @@ const BFL_PLAYGROUND_MODELS = {
     'flux-2-pro-preview': '/v1/flux-2-pro-preview',
     'flux-2-flex': '/v1/flux-2-flex',
     'flux-2-klein-9b': '/v1/flux-2-klein-9b',
-    'flux-2-klein-4b': '/v1/flux-2-klein-4b'
+    'flux-2-klein-4b': '/v1/flux-2-klein-4b',
+    'flux-3-image': '/v1/flux-3-image',
+    'flux-3.1-image': '/v1/flux-3.1-image',
+    'flux-3-image-klein': '/v1/flux-3-image-klein'
 };
+
+const BFL_FLUX_3_1_MODE_CONFIG_KEY = 'bfl_flux_3_1_mode';
+let _bflFlux31ModeCache = { at: 0, mode: 'quality' };
+
+function normalizeBflFlux31Mode(raw) {
+    const v = String(raw || '').trim().toLowerCase();
+    return v === 'fast' ? 'fast' : 'quality';
+}
+
+async function getBflFlux31Mode() {
+    const now = Date.now();
+    if (_bflFlux31ModeCache.at && now - _bflFlux31ModeCache.at < 60000) {
+        return _bflFlux31ModeCache.mode;
+    }
+    let mode = 'quality';
+    try {
+        const { data: row } = await supabase.from('payment_config').select('value').eq('key', BFL_FLUX_3_1_MODE_CONFIG_KEY).maybeSingle();
+        if (row && row.value != null) mode = normalizeBflFlux31Mode(row.value);
+    } catch (_) {}
+    _bflFlux31ModeCache = { at: now, mode };
+    return mode;
+}
+
+/** @returns {'flux2'|'flux3'|'flux31'} */
+function getBflFluxEndpointFamily(endpointUrl) {
+    const u = String(endpointUrl || '').toLowerCase();
+    if (u.includes('/flux-3.1-image')) return 'flux31';
+    if (u.includes('/flux-3-image-klein')) return 'flux3';
+    if (u.includes('/flux-3-image')) return 'flux3';
+    return 'flux2';
+}
+
+function mapBflApiReferenceImages(referenceImages, maxCount) {
+    const max = Math.max(1, Number(maxCount) || 8);
+    return (referenceImages || []).slice(0, max).map((img) => {
+        if (typeof img === 'string' && img.startsWith('data:')) {
+            const m = img.match(/^data:image\/\w+;base64,(.+)$/);
+            return m ? m[1] : img;
+        }
+        return img;
+    });
+}
+
+async function applyBflFlux31ModeIfNeeded(body, endpointUrl, modeOverride) {
+    if (getBflFluxEndpointFamily(endpointUrl) !== 'flux31') return;
+    let mode = modeOverride;
+    if (mode !== 'fast' && mode !== 'quality') {
+        mode = await getBflFlux31Mode();
+    }
+    body.mode = mode;
+}
+
+function appendBflFluxSeedIfSupported(body, endpointUrl, seed) {
+    if (getBflFluxEndpointFamily(endpointUrl) !== 'flux2') return;
+    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
+}
 
 /** FLUX.2 [flex] 用 prompt_upsampling；[pro]/[max]/preview 僅 disable_pup（docs.bfl.ai Flux2Inputs） */
 function isBflFluxFlexEndpoint(endpointUrl) {
@@ -21812,9 +21882,13 @@ const BFL_FLUX_MODEL_CONFIG = {
     bfl_flux_model_promo_portrait_experiment_stage3: 'flux-2-klein-9b'
 };
 
-/** 允許後台手填 BFL model id（含未來新型號），格式 flux-2-* */
+/** 允許後台手填 BFL model id（FLUX.2 系列與 FLUX 3／3.1 Image） */
 function isPlausibleBflFluxModelId(id) {
-    return /^flux-2-[a-z0-9][a-z0-9-]*$/i.test(String(id || '').trim());
+    const s = String(id || '').trim().toLowerCase();
+    if (!s) return false;
+    if (/^flux-2-[a-z0-9][a-z0-9-]*$/i.test(s)) return true;
+    if (s === 'flux-3-image' || s === 'flux-3.1-image' || s === 'flux-3-image-klein') return true;
+    return false;
 }
 
 function normalizeBflFluxModelId(raw, fallbackId) {
@@ -21905,6 +21979,7 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
     }
     const tOpts = textToImageOpts && typeof textToImageOpts === 'object' ? textToImageOpts : {};
     const fmt = (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg';
+    const endpoint = endpointUrl || BFL_FLUX_PRO;
     const body = {
         prompt,
         width: 1024,
@@ -21914,8 +21989,8 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
             tOpts.safetyTolerance != null ? tOpts.safetyTolerance : FLUX_SAFETY_TOLERANCE_DEFAULT
         )
     };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
-    const endpoint = endpointUrl || BFL_FLUX_PRO;
+    appendBflFluxSeedIfSupported(body, endpoint, seed);
+    await applyBflFlux31ModeIfNeeded(body, endpoint, tOpts.flux31Mode);
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -21945,26 +22020,26 @@ async function generateImageWithFlux2Pro(prompt, referenceImages, seed, outputFo
     } else {
         prompt = String(prompt || '').trim();
     }
+    const family = getBflFluxEndpointFamily(endpoint);
+    const maxImages = family === 'flux2' ? 8 : 10;
+    const images = mapBflApiReferenceImages(referenceImages, maxImages);
     if (opts.captureOut && typeof opts.captureOut === 'object') {
         opts.captureOut.prompt = prompt;
-        opts.captureOut.referenceCount = Math.min(8, (referenceImages || []).length);
+        opts.captureOut.referenceCount = images.length;
     }
-    const maxImages = 8;
-    const images = referenceImages.slice(0, maxImages).map((img) => {
-        if (typeof img === 'string' && img.startsWith('data:')) {
-            const m = img.match(/^data:image\/\w+;base64,(.+)$/);
-            return m ? m[1] : img;
-        }
-        return img;
-    });
     const body = { prompt, output_format: fmt, width: outW, height: outH };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
+    appendBflFluxSeedIfSupported(body, endpoint, seed);
     body.safety_tolerance = clampFluxSafetyTolerance(
         opts.safetyTolerance != null ? opts.safetyTolerance : FLUX_SAFETY_TOLERANCE_DEFAULT
     );
-    applyBflFluxPromptRewriteBody(body, endpoint, opts.promptUpsampling);
-    body.input_image = images[0];
-    for (let i = 1; i < images.length; i++) body[`input_image_${i + 1}`] = images[i];
+    if (family === 'flux2') {
+        applyBflFluxPromptRewriteBody(body, endpoint, opts.promptUpsampling);
+        body.input_image = images[0];
+        for (let i = 1; i < images.length; i++) body[`input_image_${i + 1}`] = images[i];
+    } else {
+        body.images = images;
+    }
+    await applyBflFlux31ModeIfNeeded(body, endpoint, opts.flux31Mode);
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22038,8 +22113,11 @@ async function bflPlaygroundTextToImage(endpointUrl, prompt, width, height, seed
         output_format: (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg',
         safety_tolerance: 2
     };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
-    applyBflFluxPromptRewriteBody(body, endpointUrl, extra.promptUpsampling);
+    appendBflFluxSeedIfSupported(body, endpointUrl, seed);
+    if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') {
+        applyBflFluxPromptRewriteBody(body, endpointUrl, extra.promptUpsampling);
+    }
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, extra.flux31Mode);
     const createRes = await fetch(endpointUrl, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22064,19 +22142,26 @@ async function bflPlaygroundImageEdit(endpointUrl, prompt, referenceImages, widt
     } else {
         prompt = String(prompt || '').trim();
     }
-    const images = referenceImages.slice(0, 8).map((img) => {
-        if (typeof img === 'string' && img.startsWith('data:')) {
-            const m = img.match(/^data:image\/\w+;base64,(.+)$/);
-            return m ? m[1] : img;
-        }
-        return img;
-    });
+    const family = getBflFluxEndpointFamily(endpointUrl);
+    const maxRef = family === 'flux2' ? 8 : 10;
+    const images = mapBflApiReferenceImages(referenceImages, maxRef);
     const w = Math.min(2048, Math.max(512, Number(width) || 1024));
     const h = Math.min(2048, Math.max(512, Number(height) || 1024));
-    const body = { prompt, output_format: (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg', width: w, height: h, input_image: images[0] };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
-    for (let i = 1; i < images.length; i++) body[`input_image_${i + 1}`] = images[i];
-    applyBflFluxPromptRewriteBody(body, endpointUrl, o.promptUpsampling);
+    const body = {
+        prompt,
+        output_format: (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg',
+        width: w,
+        height: h
+    };
+    appendBflFluxSeedIfSupported(body, endpointUrl, seed);
+    if (family === 'flux2') {
+        body.input_image = images[0];
+        for (let i = 1; i < images.length; i++) body[`input_image_${i + 1}`] = images[i];
+        applyBflFluxPromptRewriteBody(body, endpointUrl, o.promptUpsampling);
+    } else {
+        body.images = images;
+    }
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, o.flux31Mode);
     if (o.safetyTolerance != null && Number.isFinite(Number(o.safetyTolerance))) {
         body.safety_tolerance = Math.max(0, Math.min(6, Math.round(Number(o.safetyTolerance))));
     }
@@ -25843,28 +25928,40 @@ app.post('/api/admin/playground-generate', express.json(), async (req, res) => {
         if (!BFL_API_KEY) {
             return res.status(503).json({ success: false, error: '未設定 BFL_API_KEY，無法生圖' });
         }
-        const { prompt, referenceImage, referenceImages, model = 'flux-2-pro', width = 1024, height = 1024, seed, output_format } = req.body;
+        const {
+            prompt, referenceImage, referenceImages, model = 'flux-2-pro', width = 1024, height = 1024, seed, output_format,
+            flux31_mode: flux31ModeRaw
+        } = req.body;
         const rawPrompt = (prompt && String(prompt).trim()) ? String(prompt).trim() : '';
         if (!rawPrompt) {
             return res.status(400).json({ success: false, error: '請輸入描述（prompt）' });
         }
         const outputFormat = (output_format === 'png' || output_format === 'jpeg') ? output_format : 'jpeg';
-        const endpointUrl = getBflPlaygroundEndpoint(model);
+        const modelId = normalizeBflFluxModelId(model, 'flux-2-pro');
+        if (!isPlausibleBflFluxModelId(modelId)) {
+            return res.status(400).json({ success: false, error: '無效的 FLUX 模型 id' });
+        }
+        const endpointUrl = getBflPlaygroundEndpoint(modelId);
+        const refMax = getBflFluxEndpointFamily(endpointUrl) === 'flux2' ? 8 : 10;
         const w = Math.min(2048, Math.max(512, Number(width) || 1024));
         const h = Math.min(2048, Math.max(512, Number(height) || 1024));
         let seedNum = (seed != null && seed !== '' && Number.isInteger(Number(seed))) ? Number(seed) : null;
         if (seedNum == null) seedNum = Math.floor(Math.random() * 2147483647);
+        const flux31Mode = getBflFluxEndpointFamily(endpointUrl) === 'flux31'
+            ? normalizeBflFlux31Mode(flux31ModeRaw)
+            : undefined;
 
         let refList = Array.isArray(referenceImages) && referenceImages.length > 0
             ? referenceImages
             : (referenceImage && typeof referenceImage === 'string' && referenceImage.length > 0 ? [referenceImage] : []);
-        refList = (await normalizeReferenceImagesForFlux(refList.slice(0, 8).filter(Boolean)));
+        refList = (await normalizeReferenceImagesForFlux(refList.slice(0, refMax).filter(Boolean)));
 
+        const pgExtra = flux31Mode ? { flux31Mode } : {};
         let buffer;
         if (refList.length > 0) {
-            buffer = await bflPlaygroundImageEdit(endpointUrl, rawPrompt, refList, w, h, seedNum, outputFormat, BFL_API_KEY);
+            buffer = await bflPlaygroundImageEdit(endpointUrl, rawPrompt, refList, w, h, seedNum, outputFormat, BFL_API_KEY, pgExtra);
         } else {
-            buffer = await bflPlaygroundTextToImage(endpointUrl, rawPrompt, w, h, seedNum, outputFormat, BFL_API_KEY);
+            buffer = await bflPlaygroundTextToImage(endpointUrl, rawPrompt, w, h, seedNum, outputFormat, BFL_API_KEY, pgExtra);
         }
         if (!buffer) {
             return res.status(500).json({ success: false, error: 'FLUX 生圖失敗' });
