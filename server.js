@@ -1582,10 +1582,11 @@ async function generatePromoPortraitStage3Lighting(lookBuffer, renderMode, extra
         width: fluxSize.width,
         height: fluxSize.height,
         safety_tolerance: safetyTolerance,
-        output_format: 'jpeg',
-        disable_pup: true,
-        input_image: lookBuffer.toString('base64')
+        output_format: 'jpeg'
     };
+    if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') body.disable_pup = true;
+    assignBflFluxEditImages(body, endpointUrl, [lookBuffer.toString('base64')]);
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, { fluxConfigKey: configKey });
     const rawBuffer = await runInBflQueue(async function () {
         const createRes = await fetch(endpointUrl, {
             method: 'POST',
@@ -2152,15 +2153,17 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
     const safetyTolerance = fo.safetyTolerance != null
         ? Math.min(5, clampFluxSafetyTolerance(fo.safetyTolerance))
         : await getPromoPortraitClearFluxSafetyTolerance();
+    const fluxFamily = getBflFluxEndpointFamily(endpointUrl);
     const body = {
         prompt: prompt,
         width: 1024,
         height: 1024,
         safety_tolerance: safetyTolerance,
-        output_format: 'png',
-        disable_pup: !promptUpsampling,
-        input_image: inputImage
+        output_format: 'png'
     };
+    if (fluxFamily === 'flux2') body.disable_pup = !promptUpsampling;
+    assignBflFluxEditImages(body, endpointUrl, [inputImage]);
+    await applyBflFlux31ModeIfNeeded(body, endpointUrl, { fluxConfigKey: fluxConfigKey });
     const rawBuffer = await runInBflQueue(async function () {
         const createRes = await fetch(endpointUrl, {
             method: 'POST',
@@ -2189,7 +2192,7 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
         image_provider: 'flux',
         flux_model: fluxModel,
         flux_config_key: fluxConfigKey,
-        flux_request: {
+        flux_request: Object.assign({
             endpoint: endpointUrl,
             config_key: fluxConfigKey,
             model: fluxModel,
@@ -2197,10 +2200,11 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
             height: 1024,
             output_format: 'png',
             safety_tolerance: safetyTolerance,
-            disable_pup: !promptUpsampling,
             input_image_count: 1,
             prompt_chars: prompt.length
-        },
+        }, fluxFamily === 'flux2'
+            ? { bfl_param: 'disable_pup', disable_pup: !promptUpsampling }
+            : (fluxFamily === 'flux31' ? { mode: body.mode } : {})),
         prompt_sent: prompt,
         output_format: 'png'
     };
@@ -21871,6 +21875,19 @@ function getBflFluxEndpointFamily(endpointUrl) {
     return 'flux2';
 }
 
+/** FLUX 2 用 input_image*；FLUX 3／3.1 用 images。3.x 拒收 input_image。 */
+function assignBflFluxEditImages(body, endpointUrl, images) {
+    const list = (Array.isArray(images) ? images : []).filter(function (img) {
+        return img != null && String(img).length > 0;
+    });
+    if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') {
+        if (list.length) body.input_image = list[0];
+        for (let i = 1; i < list.length; i++) body['input_image_' + (i + 1)] = list[i];
+        return;
+    }
+    body.images = list;
+}
+
 function mapBflApiReferenceImages(referenceImages, maxCount) {
     const max = Math.max(1, Number(maxCount) || 8);
     return (referenceImages || []).slice(0, max).map((img) => {
@@ -21975,19 +21992,17 @@ async function getBflFluxEndpointForConfigKey(configKey) {
     return getBflPlaygroundEndpoint(await getBflFluxModelIdForConfigKey(configKey));
 }
 
-/** 商攝產品攝影：已存獨立槽則用獨立槽，否則沿用設計頁情境圖槽 */
-async function getBflFluxEndpointForPromoCameraProduct() {
+/** 商攝產品攝影：已存獨立槽則用獨立槽，否則沿用情境圖槽 */
+async function getBflFluxConfigKeyForPromoCameraProduct() {
     try {
         const { data: row } = await supabase
             .from('payment_config')
             .select('value')
             .eq('key', 'bfl_flux_model_promo_camera_product')
             .maybeSingle();
-        if (row && String(row.value || '').trim()) {
-            return getBflFluxEndpointForConfigKey('bfl_flux_model_promo_camera_product');
-        }
+        if (row && String(row.value || '').trim()) return 'bfl_flux_model_promo_camera_product';
     } catch (_) {}
-    return getBflFluxEndpointForConfigKey('bfl_flux_model_promo_image');
+    return 'bfl_flux_model_promo_image';
 }
 
 function resolveBflFluxModelsFromRows(rows) {
@@ -22503,16 +22518,16 @@ async function generateSceneSimulateImage(environmentImageBase64, productImageBa
         ? systemPrompt + '\n\nUser instruction: ' + String(userPrompt).trim()
         : systemPrompt;
     prompt = await translatePromptToEnglishForFlux(prompt);
+    const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
     const body = {
         prompt,
         output_format: 'jpeg',
         width: 1024,
-        height: 1024,
-        input_image: environmentImageBase64,
-        input_image_2: productImageBase64
+        height: 1024
     };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
-    const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
+    assignBflFluxEditImages(body, endpoint, [environmentImageBase64, productImageBase64]);
+    appendBflFluxSeedIfSupported(body, endpoint, seed);
+    await applyBflFlux31ModeIfNeeded(body, endpoint, { fluxConfigKey: 'bfl_flux_model_scene_pattern' });
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -22542,15 +22557,16 @@ async function generatePatternExtractWithFlux(imageBase64, userPrompt, seamless,
     const w = Math.min(2048, Math.max(512, parseInt(width, 10) || 1024));
     const h = Math.min(2048, Math.max(512, parseInt(height, 10) || 1024));
     const fmt = (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg';
+    const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
     const body = {
         prompt,
         output_format: fmt,
         width: w,
-        height: h,
-        input_image: imageBase64
+        height: h
     };
-    if (seed != null && Number.isInteger(Number(seed))) body.seed = Number(seed);
-    const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
+    assignBflFluxEditImages(body, endpoint, [imageBase64]);
+    appendBflFluxSeedIfSupported(body, endpoint, seed);
+    await applyBflFlux31ModeIfNeeded(body, endpoint, { fluxConfigKey: 'bfl_flux_model_scene_pattern' });
     const createRes = await fetch(endpoint, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'Content-Type': 'application/json', 'x-key': BFL_API_KEY },
@@ -24474,7 +24490,8 @@ app.post('/api/promo-camera/generate', express.json({ limit: '15mb' }), async (r
             sourceId,
             categoryKeys: body.category_keys || body.categoryKeys
         });
-        const endpointUrl = await getBflFluxEndpointForPromoCameraProduct();
+        const promoCameraFluxKey = await getBflFluxConfigKeyForPromoCameraProduct();
+        const endpointUrl = await getBflFluxEndpointForConfigKey(promoCameraFluxKey);
         const seed = Math.floor(Math.random() * 2147483647);
         let buffer;
         try {
@@ -24487,7 +24504,7 @@ app.post('/api/promo-camera/generate', express.json({ limit: '15mb' }), async (r
                 seed,
                 'jpeg',
                 process.env.BFL_API_KEY,
-                { promptUpsampling: false, safetyTolerance: fluxSafetyTolerance }
+                { promptUpsampling: false, safetyTolerance: fluxSafetyTolerance, fluxConfigKey: promoCameraFluxKey }
             );
         } catch (fluxErr) {
             console.error('promo-camera BFL:', fluxErr);
