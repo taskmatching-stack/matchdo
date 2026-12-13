@@ -2150,9 +2150,9 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
     const promptUpsampling = fo.promptUpsampling === true
         ? true
         : (fo.promptUpsampling === false ? false : await getPromoPortraitClearFluxPromptUpsampling());
-    const safetyTolerance = fo.safetyTolerance != null
+    const safetyTolerance = bflSafetyToleranceForEndpoint(endpointUrl, fo.safetyTolerance != null
         ? Math.min(5, clampFluxSafetyTolerance(fo.safetyTolerance))
-        : await getPromoPortraitClearFluxSafetyTolerance();
+        : await getPromoPortraitClearFluxSafetyTolerance());
     const fluxFamily = getBflFluxEndpointFamily(endpointUrl);
     const body = {
         prompt: prompt,
@@ -21875,6 +21875,13 @@ function getBflFluxEndpointFamily(endpointUrl) {
     return 'flux2';
 }
 
+/** FLUX 3／3.1 未核准更高審核級時上限是 4，送 5／6 會 422。FLUX 2 仍可到 6。 */
+function bflSafetyToleranceForEndpoint(endpointUrl, raw) {
+    const n = clampFluxSafetyTolerance(raw);
+    if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') return n;
+    return Math.min(4, n);
+}
+
 /** FLUX 2 用 input_image*；FLUX 3／3.1 用 images。3.x 拒收 input_image。 */
 function assignBflFluxEditImages(body, endpointUrl, images) {
     const list = (Array.isArray(images) ? images : []).filter(function (img) {
@@ -22055,7 +22062,8 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
         width: 1024,
         height: 1024,
         output_format: fmt,
-        safety_tolerance: clampFluxSafetyTolerance(
+        safety_tolerance: bflSafetyToleranceForEndpoint(
+            endpoint,
             tOpts.safetyTolerance != null ? tOpts.safetyTolerance : FLUX_SAFETY_TOLERANCE_DEFAULT
         )
     };
@@ -22102,7 +22110,8 @@ async function generateImageWithFlux2Pro(prompt, referenceImages, seed, outputFo
     }
     const body = { prompt, output_format: fmt, width: outW, height: outH };
     appendBflFluxSeedIfSupported(body, endpoint, seed);
-    body.safety_tolerance = clampFluxSafetyTolerance(
+    body.safety_tolerance = bflSafetyToleranceForEndpoint(
+        endpoint,
         opts.safetyTolerance != null ? opts.safetyTolerance : FLUX_SAFETY_TOLERANCE_DEFAULT
     );
     if (family === 'flux2') {
@@ -22247,7 +22256,7 @@ async function bflPlaygroundImageEdit(endpointUrl, prompt, referenceImages, widt
         fluxConfigKey: o.fluxConfigKey
     });
     if (o.safetyTolerance != null && Number.isFinite(Number(o.safetyTolerance))) {
-        body.safety_tolerance = Math.max(0, Math.min(6, Math.round(Number(o.safetyTolerance))));
+        body.safety_tolerance = bflSafetyToleranceForEndpoint(endpointUrl, o.safetyTolerance);
     }
     const createRes = await fetch(endpointUrl, {
         method: 'POST',
