@@ -337,6 +337,7 @@ $(document).ready(function () {
                 loadVendorStylesTabList();
             }
             if (!pendingProto) scheduleStripDesignDeepLinkFromUrl();
+            restoreDesignDraftAfterPicker();
             return vals;
         });
         return catPickerReadyPromise;
@@ -609,6 +610,144 @@ $(document).ready(function () {
         syncVendorStylesBrowseModeUi();
     }
 
+    var DESIGN_RETURN_KEY = 'matchdo.designReturnDraft';
+    var DESIGN_RETURN_TTL_MS = 2 * 60 * 60 * 1000;
+
+    function draftRefItem(it, keepData) {
+        var url = String((it && it.url) || '').trim();
+        if (!url) return null;
+        if (!keepData && /^data:/i.test(url)) return null;
+        var source = null;
+        if (it.source && typeof it.source === 'object') {
+            source = {};
+            Object.keys(it.source).forEach(function (k) {
+                var v = it.source[k];
+                if (typeof v === 'function') return;
+                if (!keepData && typeof v === 'string' && /^data:/i.test(v)) return;
+                source[k] = v;
+            });
+        }
+        return {
+            url: url,
+            note: it.note || '',
+            pattern_apply_mode: it.pattern_apply_mode || '',
+            source: source
+        };
+    }
+
+    function collectDesignReturnDraft(keepData) {
+        syncRefSlotsFromDom();
+        var refs = {};
+        REF_INTENT_SLOTS.forEach(function (def) {
+            var g = refSlots[def.key];
+            var items = [];
+            ((g && g.items) || []).forEach(function (it) {
+                var row = draftRefItem(it, keepData);
+                if (row) items.push(row);
+            });
+            refs[def.key] = { addon: (g && g.addon) || '', items: items };
+        });
+        var open = [];
+        document.querySelectorAll('.cp-spec-compose > details.cp-spec-block').forEach(function (el) {
+            open.push(!!el.open);
+        });
+        return {
+            t: Date.now(),
+            prompt: ($('#productPrompt').val() || ''),
+            main: ($('#imageCategoryMainSelect').val() || '').trim(),
+            sub: ($('#imageCategorySubSelect').val() || '').trim(),
+            seed: ($('#generationSeed').val() || ''),
+            slot: refIntentActiveTab || 'prototype',
+            refs: refs,
+            open: open
+        };
+    }
+
+    /** 離開設計稿去版型列表前先記住描述、分類與參考圖，沒選也能回到同一畫面 */
+    function saveDesignDraftForReturn() {
+        try {
+            sessionStorage.setItem(DESIGN_RETURN_KEY, JSON.stringify(collectDesignReturnDraft(true)));
+        } catch (e) {
+            try {
+                sessionStorage.setItem(DESIGN_RETURN_KEY, JSON.stringify(collectDesignReturnDraft(false)));
+            } catch (e2) { /* 容量不足就放棄，仍可進列表 */ }
+        }
+    }
+
+    function designReturnVisitMatches() {
+        var params = new URLSearchParams(window.location.search || '');
+        if (params.get('restore_design') === '1') return true;
+        var ref = '';
+        try { ref = String(document.referrer || ''); } catch (e) { ref = ''; }
+        return ref.indexOf('/vendor-styles') !== -1 || ref.indexOf('/official-templates') !== -1;
+    }
+
+    function applyDesignReturnDraft(data, partial) {
+        if (data.prompt != null) $('#productPrompt').val(data.prompt);
+        var seedEl = document.getElementById('generationSeed');
+        if (seedEl && data.seed != null) seedEl.value = data.seed;
+        if (partial) return;
+        if (data.main && typeof CustomProductCatPicker !== 'undefined' && typeof CustomProductCatPicker.setSelection === 'function') {
+            CustomProductCatPicker.setSelection(data.main, data.sub || '');
+        }
+        if (data.refs) {
+            REF_INTENT_SLOTS.forEach(function (def) {
+                var g = data.refs[def.key];
+                if (!g) return;
+                if (refSlots[def.key]) refSlots[def.key].addon = g.addon || '';
+                var addonInput = document.querySelector('#refIntentSlots .ref-slot-addon[data-ref-slot="' + def.key + '"]');
+                if (addonInput) addonInput.value = g.addon || '';
+                (g.items || []).forEach(function (it) {
+                    var url = String((it && it.url) || '').trim();
+                    if (!url) return;
+                    if (!addRefImageToSlot(def.key, url, (it && it.source) || { asset_kind: def.assetKind })) return;
+                    var items = refSlots[def.key].items;
+                    var last = items[items.length - 1];
+                    if (!last) return;
+                    last.note = (it && it.note) || '';
+                    if (def.key === 'pattern_print' && it.pattern_apply_mode) last.pattern_apply_mode = it.pattern_apply_mode;
+                });
+            });
+        }
+        if (data.slot && getRefSlotDef(data.slot)) refIntentActiveTab = data.slot;
+        if (Array.isArray(data.open)) {
+            document.querySelectorAll('.cp-spec-compose > details.cp-spec-block').forEach(function (el, i) {
+                if (i < data.open.length) el.open = !!data.open[i];
+            });
+        }
+        renderIntentSlots();
+        if (window.CustomProductSpecSummary && typeof window.CustomProductSpecSummary.refresh === 'function') {
+            window.CustomProductSpecSummary.refresh();
+        }
+    }
+
+    function restoreDesignDraftAfterPicker() {
+        var raw = null;
+        try { raw = sessionStorage.getItem(DESIGN_RETURN_KEY); } catch (e) { return; }
+        if (!raw) return;
+        var data = null;
+        try { data = JSON.parse(raw); } catch (e2) { return; }
+        if (!data || !data.t || (Date.now() - Number(data.t)) > DESIGN_RETURN_TTL_MS) {
+            try { sessionStorage.removeItem(DESIGN_RETURN_KEY); } catch (e3) {}
+            return;
+        }
+        if (!designReturnVisitMatches()) return;
+        var params = new URLSearchParams(window.location.search || '');
+        var picked = !!((params.get('prototype_asset_id') || '').trim() || (params.get('vendor_asset_id') || '').trim());
+        applyDesignReturnDraft(data, picked);
+        try { sessionStorage.removeItem(DESIGN_RETURN_KEY); } catch (e4) {}
+        if (params.get('restore_design') === '1' && window.history && window.history.replaceState) {
+            params.delete('restore_design');
+            var q = params.toString();
+            window.history.replaceState({}, '', window.location.pathname + (q ? ('?' + q) : '') + (window.location.hash || ''));
+        }
+    }
+
+    window.addEventListener('pageshow', function (ev) {
+        if (!ev.persisted) return;
+        try { sessionStorage.removeItem(DESIGN_RETURN_KEY); } catch (e) {}
+    });
+
     /** 與頂部「廠商版型」Tab 同一動作：就地切換（共用 #imageCategoryMainSelect／Sub），勿整頁重載另組 URL */
     function navigateToVendorStylesTab() {
         var mainKey = ($('#imageCategoryMainSelect').val() || '').trim();
@@ -616,6 +755,7 @@ $(document).ready(function () {
             alert(tr('customProduct.selectCategoryFirstForVendorAssets', '請先選擇主分類，再前往廠商版型。'));
             return;
         }
+        saveDesignDraftForReturn();
         if (refVendorMfrId) {
             $('#bs-manufacturer-id').val(refVendorMfrId);
             if (refVendorName) $('#bs-manufacturer-name').val(refVendorName);
@@ -6894,6 +7034,7 @@ $(document).ready(function () {
     // 切換 Tab 連結：完整導向獨立網址（不再只用 ?tab= pushState）
     $('#designTabGroups').on('click', 'a[data-design-tool]', function (e) {
         var tabParam = this.getAttribute('data-design-tool') || getTabParamFromButtonId(this.id);
+        if (tabParam === 'vendor-styles' || tabParam === 'official-templates') saveDesignDraftForReturn();
         var url = buildIndependentUrlForTab(tabParam);
         var wantPath = String(getIndependentPathForTab(tabParam) || '').split('?')[0].replace(/\/$/, '');
         var curPath = String(window.location.pathname || '').replace(/\/$/, '');

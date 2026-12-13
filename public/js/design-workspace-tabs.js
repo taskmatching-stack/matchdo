@@ -323,6 +323,35 @@ function initBrowseFiltersMobile() {
     });
 }
 
+function designReturnDraftHref() {
+    try {
+        if (!window.sessionStorage || !sessionStorage.getItem('matchdo.designReturnDraft')) return '';
+    } catch (e) { return ''; }
+    var path = String(window.location.pathname || '').replace(/\/$/, '');
+    if (path !== '/vendor-styles' && path !== '/official-templates') return '';
+    return '/custom-product.html?restore_design=1';
+}
+
+function mountReturnToDesignDraft() {
+    var href = designReturnDraftHref();
+    if (!href) return;
+    document.querySelectorAll('a[data-design-tool="product-design"]').forEach(function (a) {
+        a.setAttribute('href', href);
+    });
+    var body = document.querySelector('.design-workspace-body');
+    if (!body || document.getElementById('dwReturnToDesign')) return;
+    var p = document.createElement('p');
+    p.className = 'mb-3';
+    var a = document.createElement('a');
+    a.id = 'dwReturnToDesign';
+    a.className = 'btn btn-sm btn-outline-secondary';
+    a.href = href;
+    a.setAttribute('data-i18n', 'customProduct.backToDesignDraft');
+    a.textContent = '返回設計稿';
+    p.appendChild(a);
+    body.insertBefore(p, body.firstChild);
+}
+
 function mountDesignWorkspaceTabs() {
     if (typeof document === 'undefined') return;
     document.querySelectorAll('[data-design-workspace-tabs]').forEach(function (el) {
@@ -345,6 +374,7 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof document !== 'undefined') {
     function bootDesignWorkspaceTabs() {
         mountDesignWorkspaceTabs();
+        mountReturnToDesignDraft();
         initDesignWorkspaceTabsMobile();
         initBrowseFiltersMobile();
         if (window.matchdoBrowseI18n && window.matchdoBrowseI18n.applyAll && window.i18n && window.i18n.ready) {

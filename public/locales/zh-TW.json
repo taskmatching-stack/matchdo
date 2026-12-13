@@ -1723,6 +1723,7 @@
   "customProduct.promptOptional": "提示詞（選填）",
   "customProduct.resultHere": "結果會顯示在這裡",
   "customProduct.productDesignTab": "設計稿",
+  "customProduct.backToDesignDraft": "返回設計稿",
   "customProduct.vendorStylesTab": "廠商版型",
   "customProduct.vendorStylesTabHint": "與「設計稿」共用主／子分類（網址會帶入 category_key）。可直接點「變更分類」；點「用此款進行設計」帶入參考圖。",
   "customProduct.vendorStylesBrowseVendor": "廠商版型",

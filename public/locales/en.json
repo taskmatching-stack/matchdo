@@ -1720,6 +1720,7 @@
   "customProduct.promptOptional": "Prompt (optional)",
   "customProduct.resultHere": "Result will appear here",
   "customProduct.productDesignTab": "Design",
+  "customProduct.backToDesignDraft": "Back to design",
   "customProduct.vendorStylesTab": "Vendor",
   "customProduct.vendorStylesTabHint": "Shares categories with Design drafts (category_key in URL). Change category here; Use this style loads the reference.",
   "customProduct.vendorStylesBrowseVendor": "Vendor styles",
