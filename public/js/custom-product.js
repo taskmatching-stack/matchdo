@@ -5,6 +5,13 @@
  * 勿改：public/iStudio-1.0.0/js/custom-product.js
  */
 $(document).ready(function () {
+    (function hideGuestFreePlanNote() {
+        var el = document.getElementById('guestFreePlanNote');
+        if (!el || !window.AuthService || typeof AuthService.getSession !== 'function') return;
+        AuthService.getSession().then(function (session) {
+            if (session && session.access_token) el.classList.add('d-none');
+        }).catch(function () {});
+    })();
     function t(key) { return (window.i18n && window.i18n.t) ? window.i18n.t(key) : key; }
     function tr(key, fallback) {
         var v = t(key);
@@ -1324,9 +1331,15 @@ $(document).ready(function () {
             g.items.forEach(function (item) {
                 if (!item || !item.url) return;
                 var note = (item.note || '').trim();
+                var pixelUrl = String(item.url || '').trim();
+                var declaredUrl = String((item.source && item.source.image_url) || '').trim();
+                /* data URL 已在 referenceImages；再寫進 image_url 會讓同一張圖佔兩份，約 4MB 的檔會超過 10MB */
+                var imageUrlForPayload;
+                if (declaredUrl && !/^data:/i.test(declaredUrl)) imageUrlForPayload = declaredUrl;
+                else if (pixelUrl && !/^data:/i.test(pixelUrl)) imageUrlForPayload = pixelUrl;
                 var srcPayload = Object.assign({}, item.source || {}, {
                         asset_kind: def.assetKind,
-                        image_url: ((item.source && item.source.image_url) || item.url || '').trim() || undefined,
+                        image_url: imageUrlForPayload,
                         vendor_asset_id: item.source && item.source.vendor_asset_id ? item.source.vendor_asset_id : undefined,
                         title: item.source && item.source.title ? item.source.title : undefined,
                         gallery_label: item.source && item.source.gallery_label ? item.source.gallery_label : undefined,

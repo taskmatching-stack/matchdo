@@ -25738,7 +25738,18 @@ app.post('/api/promo-image/save-to-library', express.json({ limit: '15mb' }), as
 // categorySource: 'remake' 時使用 remake_categories 的 prompt，否則使用訂製分類
 app.post('/api/generate-product-image', express.json({ limit: '15mb' }), async (req, res) => {
     try {
-        const { prompt, categoryKeys, aspectRatio = '1:1', resolution = '2K', referenceImages, referenceSources, seed, categorySource, output_format, selected_capability_keys, selected_capability_custom_labels } = req.body;
+        const { prompt, categoryKeys, aspectRatio = '1:1', resolution = '2K', referenceImages, seed, categorySource, output_format, selected_capability_keys, selected_capability_custom_labels } = req.body;
+        /* 本機圖的 data URL 只在 referenceImages；履歷與材料解析仍依序補回 image_url */
+        let referenceSources = Array.isArray(req.body.referenceSources) ? req.body.referenceSources : [];
+        if (Array.isArray(referenceImages)) {
+            referenceSources = referenceSources.map(function (s, i) {
+                if (!s || typeof s !== 'object') return s;
+                if (String(s.image_url || '').trim()) return s;
+                const img = String(referenceImages[i] || '').trim();
+                if (!img) return s;
+                return Object.assign({}, s, { image_url: img });
+            });
+        }
         const userPromptRaw = (prompt != null ? String(prompt) : '').trim();
         const outputFormat = (output_format === 'png' || output_format === 'jpeg') ? output_format : 'jpeg';
         const hasRefsEarly = referenceImages && Array.isArray(referenceImages) && referenceImages.length > 0;
