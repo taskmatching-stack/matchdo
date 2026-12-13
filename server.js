@@ -22068,6 +22068,9 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
         )
     };
     appendBflFluxSeedIfSupported(body, endpoint, seed);
+    if (getBflFluxEndpointFamily(endpoint) === 'flux2') {
+        applyBflFluxPromptRewriteBody(body, endpoint, tOpts.promptUpsampling);
+    }
     await applyBflFlux31ModeIfNeeded(body, endpoint, {
         flux31Mode: tOpts.flux31Mode,
         fluxConfigKey: tOpts.fluxConfigKey
@@ -22277,6 +22280,17 @@ function fluxFormatUserPromptForPrint(userPrompt) {
     return String(userPrompt || '').trim();
 }
 
+/** 設計稿：使用者描述決定色彩、材質、表面與風格；分類只定品類與四格角度。 */
+function buildUserDesignDirectionLead(userLine) {
+    const line = String(userLine || '').trim();
+    if (!line) return '';
+    return [
+        '【使用者設計方向 — 必守】',
+        line,
+        '四格裡的同一件成品都要採用以上色彩、材質、表面與風格，不得改回該分類常見的預設外觀。下方分類提示只規定產品種類與四格拍攝角度。'
+    ].join('\n');
+}
+
 function buildFluxStaffDebugPayload(fullPrompt, captureOut, referenceSources) {
     const composed = (fullPrompt || '').trim();
     const sent = captureOut && typeof captureOut.prompt === 'string' ? captureOut.prompt : null;
@@ -22333,7 +22347,7 @@ async function composeGeneratePromptWithReferences(opts) {
     const referenceSources = opts.referenceSources;
     const selectedCapabilityKeys = opts.selectedCapabilityKeys;
     const selectedCapabilityCustomLabels = opts.selectedCapabilityCustomLabels;
-    const userLine = userPrompt ? fluxFormatUserPromptForPrint(userPrompt) : '';
+    const userLine = userPrompt ? buildUserDesignDirectionLead(fluxFormatUserPromptForPrint(userPrompt)) : '';
 
     let fullPrompt = useRemake
         ? await buildPromptFromRemakeCategoryKeys(categoryKeys, '')
@@ -25801,13 +25815,14 @@ app.post('/api/generate-product-image', express.json({ limit: '15mb' }), async (
                         endpointUrl: fluxGenerateEndpoint,
                         fluxConfigKey: fluxModelKey,
                         captureOut: fluxCaptureOut,
-                        safetyTolerance: fluxSafetyTolerance
+                        safetyTolerance: fluxSafetyTolerance,
+                        promptUpsampling: false
                     });
                     if (buffer) { imageData = buffer.toString('base64'); usedFlux = true; }
                 } else {
                     const buffer = await generateImageWithFlux2ProTextToImage(
                         fullPrompt, seedNum, outputFormat, fluxGenerateEndpoint, fluxCaptureOut,
-                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: fluxModelKey }
+                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: fluxModelKey, promptUpsampling: false }
                     );
                     if (buffer) { imageData = buffer.toString('base64'); usedFlux = true; }
                 }
@@ -36757,13 +36772,14 @@ app.post('/api/embed/simulator/generate', express.json({ limit: '15mb' }), async
                     const buffer = await generateImageWithFlux2Pro(composed.fullPrompt, composed.fluxReferenceImages, seedNum, outputFormat, {
                         endpointUrl: fluxGenerateEndpoint,
                         fluxConfigKey: 'bfl_flux_model_generate',
-                        safetyTolerance: fluxSafetyTolerance
+                        safetyTolerance: fluxSafetyTolerance,
+                        promptUpsampling: false
                     });
                     if (buffer) imageData = buffer.toString('base64');
                 } else {
                     const buffer = await generateImageWithFlux2ProTextToImage(
                         composed.fullPrompt, seedNum, outputFormat, fluxGenerateEndpoint, null,
-                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: 'bfl_flux_model_generate' }
+                        { safetyTolerance: fluxSafetyTolerance, fluxConfigKey: 'bfl_flux_model_generate', promptUpsampling: false }
                     );
                     if (buffer) imageData = buffer.toString('base64');
                 }
