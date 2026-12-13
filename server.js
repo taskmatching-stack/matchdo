@@ -12892,6 +12892,20 @@ async function translatePromptToEnglish(text) {
     return geminiTranslateWithInstruction('Translate to English only, one line, no explanation:', t);
 }
 
+/** 設計方向單獨翻譯，避免整段分類說明把使用者指定的造型或風格收成一般櫃子。 */
+async function translateUserDesignDirectionForFlux(text) {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    if (process.env.ENABLE_PROMPT_TRANSLATION === 'false' || process.env.ENABLE_PROMPT_TRANSLATION === '0') return t;
+    if (!looksLikeNonEnglish(t)) return t;
+    return geminiTranslateWithInstruction(
+        'Translate this product design direction into concrete English for an image model. '
+        + 'Keep every visual demand specific. A named style describes the product design, not the medium of the photograph. '
+        + 'Output only the translation, no explanation:',
+        t
+    );
+}
+
 /** 送 BFL／FLUX 前：含多段／條列的完整 prompt，保留換行與結構 */
 async function translatePromptToEnglishForFlux(text) {
     if (!text || !String(text).trim()) return '';
@@ -22280,15 +22294,23 @@ function fluxFormatUserPromptForPrint(userPrompt) {
     return String(userPrompt || '').trim();
 }
 
-/** 設計稿：使用者描述決定色彩、材質、表面與風格；分類只定品類與四格角度。 */
-function buildUserDesignDirectionLead(userLine) {
+/** 設計稿：使用者描述決定色彩、材質、表面、風格與轉角；整段再翻譯時引號內不改寫。 */
+async function buildUserDesignDirectionLead(userLine) {
     const line = String(userLine || '').trim();
     if (!line) return '';
-    return [
-        '【使用者設計方向 — 必守】',
-        line,
-        '四格裡的同一件成品都要採用以上色彩、材質、表面與風格，不得改回該分類常見的預設外觀。下方分類提示只規定產品種類與四格拍攝角度。'
-    ].join('\n');
+    let direction = line;
+    try {
+        const translated = await translateUserDesignDirectionForFlux(line);
+        if (translated && String(translated).trim()) direction = String(translated).trim();
+    } catch (_) { /* 翻譯失敗就保留原文 */ }
+    const safe = direction.replace(/"/g, "'");
+    return '"' + [
+        'USER DESIGN DIRECTION, apply only to the product itself in all four panels:',
+        safe + '.',
+        'Use it for the product color, material, surface, pattern, and form.',
+        'Keep the image a realistic product-catalog photograph. Do not redraw the whole picture as an illustration, painting, or print.',
+        'The category text sets the product type and the four camera angles.'
+    ].join(' ') + '"';
 }
 
 function buildFluxStaffDebugPayload(fullPrompt, captureOut, referenceSources) {
@@ -22347,7 +22369,7 @@ async function composeGeneratePromptWithReferences(opts) {
     const referenceSources = opts.referenceSources;
     const selectedCapabilityKeys = opts.selectedCapabilityKeys;
     const selectedCapabilityCustomLabels = opts.selectedCapabilityCustomLabels;
-    const userLine = userPrompt ? buildUserDesignDirectionLead(fluxFormatUserPromptForPrint(userPrompt)) : '';
+    const userLine = userPrompt ? await buildUserDesignDirectionLead(fluxFormatUserPromptForPrint(userPrompt)) : '';
 
     let fullPrompt = useRemake
         ? await buildPromptFromRemakeCategoryKeys(categoryKeys, '')
