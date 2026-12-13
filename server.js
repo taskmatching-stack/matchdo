@@ -22321,7 +22321,7 @@ async function buildPromptFromCategoryKeys(categoryKeys, userPrompt) {
 }
 
 /**
- * FLUX 生圖 prompt：DB 分類 → 參考圖事實 → 工藝 visual_hint → 使用者描述；有風格參考時總述置前。
+ * FLUX 生圖 prompt：使用者描述置最前 →（有風格參考圖時）風格總述 → DB 分類 → 參考圖事實 → 工藝 visual_hint。
  * 風格參考只提供配色／圖案方向；表面技法依勾選工藝 DB visual_hint（手工彩繪、電繡等），不寫死彩繪。
  */
 async function composeGeneratePromptWithReferences(opts) {
@@ -22341,7 +22341,7 @@ async function composeGeneratePromptWithReferences(opts) {
 
     const hasRefs = referenceImages && Array.isArray(referenceImages) && referenceImages.length > 0;
     if (!hasRefs) {
-        if (userLine) fullPrompt = (fullPrompt || '').trim() + (fullPrompt ? '\n\n' : '') + userLine;
+        if (userLine) fullPrompt = userLine + (fullPrompt ? '\n\n' + fullPrompt.trim() : '');
         const photoLineNoRef = await resolvePhotographyBodyForCategoryKeys(categoryKeys);
         fullPrompt = appendPhotographyParams(fullPrompt, photoLineNoRef);
         return { fullPrompt: fullPrompt.trim(), fluxReferenceImages: [], fluxReferenceSources: [] };
@@ -22366,8 +22366,13 @@ async function composeGeneratePromptWithReferences(opts) {
         }
     }
 
-    if (userLine) fullPrompt = (fullPrompt || '').trim() + '\n\n' + userLine;
-    if (styleReferenceLead) fullPrompt = styleReferenceLead + '\n\n' + (fullPrompt || '').trim();
+    const leadParts = [];
+    if (userLine) leadParts.push(userLine);
+    if (styleReferenceLead) leadParts.push(styleReferenceLead);
+    if (leadParts.length) {
+        const tail = (fullPrompt || '').trim();
+        fullPrompt = leadParts.join('\n\n') + (tail ? '\n\n' + tail : '');
+    }
 
     const photoLine = await resolvePhotographyBodyForCategoryKeys(categoryKeys);
     fullPrompt = appendPhotographyParams(fullPrompt, photoLine);

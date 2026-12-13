@@ -158,7 +158,7 @@ Split-view 4（右下格）：側面按鈕與底部孔位特寫，精確展示�
 - **參考圖角色**：原型／材料／配件／原圖印刷／風格 —「擷取特徵、不重繪參考圖畫面、不取代 Split-view 構圖」（見 `docs/custom-product-reference-pattern-prompt-policy.md`）
 - **四格同一成品**：同一產品、同一配色／圖樣／結構（**不是**規定每一格鏡位）
 - **參考圖排序**：`reorderFluxReferenceInputs`
-- **組裝順序**：DB 分類 prompt → 參考圖附錄 → 工藝 visual_hint（有廠商原型時）→ 使用者描述
+- **組裝順序**：使用者描述 →（有風格參考圖時）風格總述 → DB 分類 prompt → 參考圖附錄 → 工藝 visual_hint（有廠商原型時）
 
 ### 7.3 四格視角不對時，正確修法
 
