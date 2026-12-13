@@ -731,6 +731,7 @@
         let productsTotalLoaded = 0;
         let productsScrollObserver = null;
         let promoOffset = 0;
+        let promoDescPoints = null;
         let promoHasMore = false;
         let promoBusy = false;
         let comboOffset = 0;
@@ -1521,6 +1522,13 @@
             const badge = document.getElementById('badgePromo');
             if (promoBusy) return;
             promoBusy = true;
+            if (promoDescPoints == null) {
+                try {
+                    var infoRes = await fetch('/api/points-info', { cache: 'no-store' });
+                    var info = await infoRes.json();
+                    if (info && info.points_vendor_asset_description != null) promoDescPoints = info.points_vendor_asset_description;
+                } catch (e) {}
+            }
             try {
                 const session = await AuthService.getSession();
                 const token = session?.access_token;
@@ -1676,7 +1684,7 @@
                         </div>
                         <p class="text-muted small mb-2 promo-show-homepage-hint">${escapeHtml(showHint)}</p>
                         <div class="design-actions mb-2">
-                            <button type="button" class="btn btn-outline-primary btn-sm btn-promo-regen-semantics" data-id="${escapeHtml(String(item.id || ''))}" title="${escapeHtml(uiT('myCustomProducts.promoRegenSemanticsTitle', '讀圖產生描述與標籤（1 點；非重新生圖）', 'Analyze image for description and tags (1 credit; does not re-generate the image)'))}"><i class="bi bi-card-text me-1"></i>${escapeHtml(uiT('myCustomProducts.promoRegenSemanticsBtn', '描述與標籤 1點', 'Description & tags (1 pt)'))}</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm btn-promo-regen-semantics" data-id="${escapeHtml(String(item.id || ''))}" title="${escapeHtml(promoDescPoints == null ? uiT('myCustomProducts.promoRegenSemanticsTitlePlain', '讀圖產生描述與標籤（非重新生圖）', 'Analyze image for description and tags (does not re-generate the image)') : uiTf('myCustomProducts.promoRegenSemanticsTitle', '讀圖產生描述與標籤（{n} 點；非重新生圖）', 'Analyze image for description and tags ({n} credit; does not re-generate the image)', { n: promoDescPoints }))}"><i class="bi bi-card-text me-1"></i>${escapeHtml(promoDescPoints == null ? uiT('myCustomProducts.promoRegenSemanticsBtnPlain', '描述與標籤', 'Description & tags') : uiTf('myCustomProducts.promoRegenSemanticsBtn', '描述與標籤 {n}點', 'Description & tags ({n} pt)', { n: promoDescPoints }))}</button>
                         </div>
                         <div class="asset-card-btns">
                             ${sourceLink ? ('<a href="' + escapeHtml(sourceLink) + '" class="btn btn-outline-secondary btn-sm"><i class="bi bi-image me-1"></i>' + escapeHtml(uiT('myCustomProducts.originalDesignLink', '原設計', 'Original design')) + '</a>') : ''}

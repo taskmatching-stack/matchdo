@@ -17133,43 +17133,83 @@ app.get('/api/payment-topup-presets', async (req, res) => {
     }
 });
 
-// GET /api/points-info — 公開點數說明（供前台 credits 頁與設計稿點數 hint，與後台規則同步）
+// 前台消耗提示用。缺列才用預設；已存的 0 要保留，不能被 || 預設蓋掉。
+const PUBLIC_POINTS_DEFAULTS = {
+    points_listing_per_category: 200,
+    points_text_to_image: 15,
+    points_image_to_image: 20,
+    points_official_image_to_image: 15,
+    points_ai_upscale: 1,
+    points_ai_sketch: 20,
+    points_ai_structure: 20,
+    points_ai_style: 20,
+    points_ai_style_transfer: 30,
+    points_ai_erase: 20,
+    points_ai_inpaint: 20,
+    points_ai_outpaint: 15,
+    points_ai_remove_bg: 15,
+    points_ai_replace_bg_relight: 30,
+    points_scene_simulate: 20,
+    points_pattern_extract: 20,
+    points_pattern_extract_per_extra_mp: 10,
+    points_design_to_physical: 20,
+    points_design_to_physical_vendor: 10,
+    points_material_dual_color_flux: 10,
+    points_print_asset_flux: 10,
+    points_portfolio_series_create: 30,
+    points_portfolio_comparison_create: 20,
+    points_promo_image_standard: 20,
+    points_promo_image_subscriber: 15,
+    points_promo_camera_standard: 20,
+    points_promo_camera_subscriber: 10,
+    points_promo_camera_per_extra_mp: 10,
+    points_promo_camera_portrait_1mp: 20,
+    points_promo_camera_portrait_4mp: 30,
+    points_promo_camera_portrait_16mp: 50,
+    points_promo_camera_portrait_experiment_1mp: 20,
+    points_promo_camera_portrait_experiment_4mp: 30,
+    points_promo_space_layout_gemini: 30,
+    points_promo_space_layout_gemini_4k: 50,
+    points_promo_space_eye_level_gemini: 30,
+    points_promo_space_eye_level_gemini_4k: 50,
+    points_promo_planning_sim: 0,
+    points_translation: 1,
+    points_vendor_asset_description: 1
+};
+
+function parsePublicPointsValue(raw, fallback) {
+    if (raw == null || String(raw).trim() === '') return fallback;
+    const n = parseInt(raw, 10);
+    return Number.isNaN(n) ? fallback : Math.max(0, n);
+}
+
+async function loadPublicPointsInfo() {
+    const keys = Object.keys(PUBLIC_POINTS_DEFAULTS).concat(['points_promo_image_base']);
+    const { data: rows } = await supabase.from('payment_config').select('key, value').in('key', keys);
+    const out = {};
+    Object.keys(PUBLIC_POINTS_DEFAULTS).forEach(function (k) { out[k] = PUBLIC_POINTS_DEFAULTS[k]; });
+    const byKey = {};
+    (rows || []).forEach(function (r) {
+        if (r && r.key) byKey[r.key] = r.value;
+    });
+    Object.keys(PUBLIC_POINTS_DEFAULTS).forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(byKey, k)) out[k] = parsePublicPointsValue(byKey[k], PUBLIC_POINTS_DEFAULTS[k]);
+    });
+    if ((byKey.points_promo_image_standard == null || String(byKey.points_promo_image_standard).trim() === '') && byKey.points_promo_image_base != null) {
+        out.points_promo_image_standard = parsePublicPointsValue(byKey.points_promo_image_base, PUBLIC_POINTS_DEFAULTS.points_promo_image_standard);
+    }
+    return out;
+}
+
+// GET /api/points-info — 公開點數說明（供前台消耗提示，與後台點數規則同一份）
 app.get('/api/points-info', async (req, res) => {
     try {
-        const { data: rows } = await supabase.from('payment_config').select('key, value').eq('key', 'points_listing_per_category');
-        const val = (rows && rows[0]) ? rows[0].value : null;
-        const [
-            points_text_to_image,
-            points_image_to_image,
-            points_official_image_to_image,
-            points_design_to_physical,
-            points_scene_simulate
-        ] = await Promise.all([
-            getPointsTextToImage(),
-            getPointsImageToImage(),
-            getPointsOfficialImageToImage(),
-            getPointsDesignToPhysical(),
-            getPointsSceneSimulate()
-        ]);
-        res.set('Cache-Control', 'public, max-age=300');
-        res.json({
-            points_listing_per_category: parseInt(val, 10) || 200,
-            points_text_to_image,
-            points_image_to_image,
-            points_official_image_to_image,
-            points_design_to_physical,
-            points_scene_simulate
-        });
+        const info = await loadPublicPointsInfo();
+        res.set('Cache-Control', 'no-store');
+        res.json(info);
     } catch (e) {
         console.error('GET /api/points-info:', e);
-        res.status(500).json({
-            points_listing_per_category: 200,
-            points_text_to_image: 15,
-            points_image_to_image: 20,
-            points_official_image_to_image: 15,
-            points_design_to_physical: 20,
-            points_scene_simulate: 20
-        });
+        res.status(500).json(Object.assign({}, PUBLIC_POINTS_DEFAULTS));
     }
 });
 

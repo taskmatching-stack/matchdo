@@ -1026,7 +1026,7 @@
                                 <p class="form-text small text-muted mb-0 mt-1" data-i18n="baseModels.promoExtraPromptHint">請先寫產品名稱，再寫情境描述；參考圖較複雜時可避免誤判品項。</p>
                             </div>
                         </div>
-                        <p class="small text-muted mt-2 mb-1" id="promoVendorPointsDisplay">每張 20 點</p>
+                        <p class="small text-muted mt-2 mb-1" id="promoVendorPointsDisplay">…</p>
                         <div id="promoVendorApplyWrap" class="d-inline-block">
                         <button type="button" class="btn btn-warning" id="promoVendorApplyBtn" disabled>
                             <i class="bi bi-megaphone me-1"></i><span data-i18n="baseModels.promoGenerateBtn">生成情境圖</span>
@@ -9064,9 +9064,10 @@
                 hint.textContent = text;
             }
             var disp = document.getElementById('promoVendorPointsDisplay');
-            var fallback = '每張 20 點';
+            var fallback = '…';
             if (window.MatchdoPromoImage && typeof window.MatchdoPromoImage.formatPromoTabPricingHint === 'function' && promoVendorOptionsData) {
-                fallback = window.MatchdoPromoImage.formatPromoTabPricingHint(promoVendorOptionsData);
+                var formattedVendorPts = window.MatchdoPromoImage.formatPromoTabPricingHint(promoVendorOptionsData);
+                if (formattedVendorPts) fallback = formattedVendorPts;
             }
             if (disp) disp.textContent = fallback;
             if (window.MatchdoPromoImage && typeof window.MatchdoPromoImage.pointsPreview === 'function') {

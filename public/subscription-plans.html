@@ -245,7 +245,26 @@
   <script src="/js/site-header.js"></script>
   <script>
 (function(){
-  var t = function(k){ return (window.i18n && window.i18n.t) ? window.i18n.t(k) : k; };
+  var pointsInfo = null;
+  function applyPointTokens(key, s) {
+    if (!pointsInfo || s == null) return s;
+    var n = null;
+    if (key === 'pricing.featureMakerFree' || key === 'pricing.pointsRule2') n = pointsInfo.points_listing_per_category;
+    if (key === 'pricing.featureChatTranslate' || key === 'pricing.pointsRule4') n = pointsInfo.points_translation;
+    if (n == null) return s;
+    return String(s).replace(/\{n\}/g, String(n));
+  }
+  var t = function(k){
+    var s = (window.i18n && window.i18n.t) ? window.i18n.t(k) : k;
+    return applyPointTokens(k, s);
+  };
+  function fillPricingPointRules() {
+    ['pricing.pointsRule2', 'pricing.pointsRule4'].forEach(function (key) {
+      var el = document.querySelector('[data-i18n="' + key + '"]');
+      if (!el || !pointsInfo) return;
+      el.textContent = t(key);
+    });
+  }
   function displayPricesInUsd() {
     if (window.PaymentLocale && PaymentLocale.displayPricesInUsd) return PaymentLocale.displayPricesInUsd();
     var lang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : '';
@@ -589,6 +608,7 @@
       applyPricingPageMeta();
       applyPricingLocaleUi();
       applyCreditsLinkLang();
+      fillPricingPointRules();
       if (lastCheckoutStatus) applyCheckoutStatus(lastCheckoutStatus);
     });
 
@@ -597,6 +617,7 @@
       applyPricingPageMeta();
       applyPricingLocaleUi();
       applyCreditsLinkLang();
+      fillPricingPointRules();
       if (lastCheckoutStatus) applyCheckoutStatus(lastCheckoutStatus);
       if (lastRenderedPlans) renderPlans(lastRenderedPlans);
       updateFreePlanButton();
@@ -608,6 +629,11 @@
         return fetch('/api/subscription-plans');
       })
       .then(function(r){ return r.json(); }).then(function(data){
+      return fetch('/api/points-info', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (info) {
+        pointsInfo = info;
+        return data;
+      });
+    }).then(function(data){
       applyCampaignBanner(data.campaign);
       var row = document.getElementById('pricingCardsRow');
       if (row) row.querySelector('#pricingLoading') && (row.innerHTML = '');
@@ -618,6 +644,7 @@
         return sort <= 3;
       });
       renderPlans(plans);
+      fillPricingPointRules();
       applyPricingLocaleUi();
       applyCheckoutStatus(lastCheckoutStatus);
       updateFreePlanButton();

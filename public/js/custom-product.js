@@ -4945,14 +4945,21 @@ $(document).ready(function () {
         $btn.html('<i class="fas fa-wand-magic-sparkles me-2"></i><span>' + escapeHtmlText(tr('customProduct.generate', '建立設計稿')) + '</span>');
     }
     var designPagePointsHints = {
-        textToImage: 15,
-        imageToImage: 20,
-        officialImageToImage: 15,
-        designToPhysical: 20,
-        sceneSimulate: 20,
+        textToImage: null,
+        imageToImage: null,
+        officialImageToImage: null,
+        designToPhysical: null,
+        sceneSimulate: null,
+        patternExtract: null,
+        patternExtractPerExtra: null,
         loaded: false,
         loading: false
     };
+    function readPointsInfoField(data, key) {
+        if (!data || data[key] == null || data[key] === '') return null;
+        var n = parseInt(data[key], 10);
+        return isNaN(n) ? null : n;
+    }
     function referenceSourcesIncludeOfficial(sources) {
         if (!Array.isArray(sources)) return false;
         return sources.some(function (s) { return s && s.official === true; });
@@ -4967,8 +4974,23 @@ $(document).ready(function () {
     function updateGeneratePointsDisplay() {
         var $el = $('#generatePointsDisplay');
         if (!$el.length) return;
-        var about = tr('customProduct.generatePointsAbout', '無參考圖 15 點／有參考圖 20 點');
+        var textPts = designPagePointsHints.textToImage;
+        var imgPts = designPagePointsHints.imageToImage;
+        var officialPts = designPagePointsHints.officialImageToImage;
+        if (textPts == null || imgPts == null || officialPts == null) {
+            $el.text('…');
+            return;
+        }
+        var about = tf('customProduct.generatePointsAbout', '無參考圖 {text} 點／有參考圖 {img} 點／官方版型 {official} 點', {
+            text: String(textPts),
+            img: String(imgPts),
+            official: String(officialPts)
+        });
         var n = estimateGeneratePointsForDisplay();
+        if (n == null) {
+            $el.text(about).attr('title', about);
+            return;
+        }
         var thisRun = tf('customProduct.generatePointsThisRun', '本次約 {n} 點', { n: String(n) });
         $el.text(about + ' · ' + thisRun).attr('title', about);
     }
@@ -4976,37 +4998,43 @@ $(document).ready(function () {
         var $el = $('#designToPhysicalPointsDisplay');
         if (!$el.length) return;
         var n = designPagePointsHints.designToPhysical;
+        if (n == null) {
+            $el.text('…');
+            return;
+        }
         $el.text(tf('customProduct.designToPhysicalPoints', '{n} 點／次', { n: String(n) }));
     }
     function updateSceneSimPointsDisplay() {
         var $el = $('#sceneSimPointsDisplay');
         if (!$el.length) return;
-        var n = String(designPagePointsHints.sceneSimulate);
-        var about = tf('customProduct.sceneSimPointsAbout', '約 {n} 點', { n: n });
-        var tip = tf('customProduct.sceneSimPointsTooltip', '每次約 {n} 點', { n: n });
+        var n = designPagePointsHints.sceneSimulate;
+        if (n == null) {
+            $el.text('…').attr('title', '');
+            return;
+        }
+        var nStr = String(n);
+        var about = tf('customProduct.sceneSimPointsAbout', '約 {n} 點', { n: nStr });
+        var tip = tf('customProduct.sceneSimPointsTooltip', '每次約 {n} 點', { n: nStr });
         $el.text(about).attr('title', tip);
     }
     function ensureDesignPagePointsHints() {
         if (designPagePointsHints.loaded || designPagePointsHints.loading) return Promise.resolve();
         designPagePointsHints.loading = true;
-        return fetch('/api/points-info').then(function (r) { return r.json(); }).then(function (data) {
-            if (data && data.points_text_to_image != null) designPagePointsHints.textToImage = parseInt(data.points_text_to_image, 10) || 15;
-            if (data && data.points_image_to_image != null) designPagePointsHints.imageToImage = parseInt(data.points_image_to_image, 10) || 20;
-            if (data && data.points_official_image_to_image != null) {
-                designPagePointsHints.officialImageToImage = parseInt(data.points_official_image_to_image, 10) || 15;
-            }
-            if (data && data.points_design_to_physical != null) {
-                designPagePointsHints.designToPhysical = parseInt(data.points_design_to_physical, 10) || 20;
-            }
-            if (data && data.points_scene_simulate != null) {
-                designPagePointsHints.sceneSimulate = parseInt(data.points_scene_simulate, 10) || 20;
-            }
+        return fetch('/api/points-info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (data) {
+            designPagePointsHints.textToImage = readPointsInfoField(data, 'points_text_to_image');
+            designPagePointsHints.imageToImage = readPointsInfoField(data, 'points_image_to_image');
+            designPagePointsHints.officialImageToImage = readPointsInfoField(data, 'points_official_image_to_image');
+            designPagePointsHints.designToPhysical = readPointsInfoField(data, 'points_design_to_physical');
+            designPagePointsHints.sceneSimulate = readPointsInfoField(data, 'points_scene_simulate');
+            designPagePointsHints.patternExtract = readPointsInfoField(data, 'points_pattern_extract');
+            designPagePointsHints.patternExtractPerExtra = readPointsInfoField(data, 'points_pattern_extract_per_extra_mp');
             designPagePointsHints.loaded = true;
-        }).catch(function () { /* keep defaults */ }).finally(function () {
+        }).catch(function () { /* 沒讀到就不顯示猜的數字 */ }).finally(function () {
             designPagePointsHints.loading = false;
             updateGeneratePointsDisplay();
             updateDesignToPhysicalPointsDisplay();
             updateSceneSimPointsDisplay();
+            if (typeof updatePatternExtractResolutionDisplay === 'function') updatePatternExtractResolutionDisplay();
         });
     }
     window.updateGeneratePointsDisplay = updateGeneratePointsDisplay;
@@ -7339,12 +7367,24 @@ $(document).ready(function () {
         '4:3': [1184, 888],    // 1184*888 = 1,051,392 ≈ 1 MP
         '3:4': [888, 1184]     // 888*1184 = 1,051,392 ≈ 1 MP
     };
-    /** 圖樣提取點數（與後端一致）：依總解析度（寬×高）總像素計算，不依長寬比。1 MP = 1024×1024 像素，總像素無條件進位，上限 4 MP；1 MP=20 點，每多 1 MP +10 點 */
+    /** 圖樣提取點數（與後端一致）：依總解析度進位 MP，基數與每多 1 MP 來自點數規則 */
     function patternExtractPointsFromResolution(w, h) {
+        var base = designPagePointsHints.patternExtract;
+        var extra = designPagePointsHints.patternExtractPerExtra;
+        if (base == null || extra == null) return null;
         var oneMp = 1024 * 1024;
-        var totalPixels = w * h;  // 總解析度
+        var totalPixels = w * h;
         var mp = Math.min(4, Math.ceil(totalPixels / oneMp) || 1);
-        return 20 + (mp - 1) * 10;
+        return base + (mp - 1) * extra;
+    }
+    function patternExtractPointsTooltipText() {
+        var base = designPagePointsHints.patternExtract;
+        var extra = designPagePointsHints.patternExtractPerExtra;
+        if (base == null || extra == null) return '';
+        return tf('customProduct.patternExtractPointsTooltip', '依總解析度（寬×高）計價：1 MP＝{base} 點，每多 1 MP ＋{extra} 點（無條件進位，上限 4 MP）', {
+            base: String(base),
+            extra: String(extra)
+        });
     }
     function clampResolution(v) {
         var n = parseInt(v, 10);
@@ -7357,7 +7397,8 @@ $(document).ready(function () {
         var el = document.getElementById('patternExtractPointsHelp');
         if (!el || typeof bootstrap === 'undefined' || !bootstrap.Popover) return;
         var title = tr('customProduct.patternExtractPointsHelpLabel', '點數計價說明');
-        var content = tr('customProduct.patternExtractPointsTooltip', '依總解析度（寬×高）計價：1 MP＝20 點，每多 1 MP ＋10 點（無條件進位，上限 4 MP）');
+        var content = patternExtractPointsTooltipText();
+        if (!content) return;
         var existing = bootstrap.Popover.getInstance(el);
         if (existing) existing.dispose();
         new bootstrap.Popover(el, {
@@ -7373,19 +7414,28 @@ $(document).ready(function () {
         var hasImage = !!window.patternExtractImageDataUrl;
         if (mode === 'same' && !hasImage) {
             $('#patternExtractResolutionDisplay').text('—').attr('title', tr('customProduct.patternExtractResolutionHint', '選圖後顯示解析度'));
-            var defaultPts = 20;
-            var fromLabel = tr('customProduct.patternExtractPointsFrom', '20 點起，依匯出解析度而定');
-            var ptsLabel = (tr('customProduct.patternExtractPointsAbout', '約 {n} 點')).replace('{n}', defaultPts);
-            $('#patternExtractPointsDisplay').text(fromLabel + ' · ' + ptsLabel).attr('title', fromLabel);
+            var basePts = designPagePointsHints.patternExtract;
+            if (basePts == null) {
+                $('#patternExtractPointsDisplay').text('…').attr('title', '');
+            } else {
+                var fromLabel = tf('customProduct.patternExtractPointsFrom', '{n} 點起，依匯出解析度而定', { n: String(basePts) });
+                var ptsLabel = (tr('customProduct.patternExtractPointsAbout', '約 {n} 點')).replace('{n}', String(basePts));
+                $('#patternExtractPointsDisplay').text(fromLabel + ' · ' + ptsLabel).attr('title', fromLabel);
+            }
             initPatternExtractPointsPopover();
             return;
         }
         var dims = getPatternExtractWidthHeight();
         $('#patternExtractResolutionDisplay').text(dims.w + '×' + dims.h).attr('title', tr('customProduct.currentResolution', '目前解析度'));
         var pts = patternExtractPointsFromResolution(dims.w, dims.h);
-        var fromLabel = tr('customProduct.patternExtractPointsFrom', '20 點起，依匯出解析度而定');
-        var ptsLabel = (tr('customProduct.patternExtractPointsAbout', '約 {n} 點')).replace('{n}', pts);
-        $('#patternExtractPointsDisplay').text(fromLabel + ' · ' + ptsLabel).attr('title', tr('customProduct.patternExtractPointsTooltip', ''));
+        var baseShown = designPagePointsHints.patternExtract;
+        if (pts == null || baseShown == null) {
+            $('#patternExtractPointsDisplay').text('…').attr('title', '');
+        } else {
+            var fromLabel = tf('customProduct.patternExtractPointsFrom', '{n} 點起，依匯出解析度而定', { n: String(baseShown) });
+            var ptsLabel = (tr('customProduct.patternExtractPointsAbout', '約 {n} 點')).replace('{n}', String(pts));
+            $('#patternExtractPointsDisplay').text(fromLabel + ' · ' + ptsLabel).attr('title', patternExtractPointsTooltipText());
+        }
         initPatternExtractPointsPopover();
     }
     function getPatternExtractWidthHeight() {
@@ -7866,9 +7916,10 @@ $(document).ready(function () {
             hint += tf('customProduct.promoImageMpCapHint', '（此比例最高約 {mp} MP）', { mp: dims.mp });
         }
         $('#promoImageDimsHint').text(hint);
-        var fallback = tf('customProduct.promoImagePointsPerRun', '每張 {points} 點', { points: '20' });
+        var fallback = '…';
         if (window.MatchdoPromoImage && typeof window.MatchdoPromoImage.formatPromoTabPricingHint === 'function' && promoImageOptionsData) {
-            fallback = window.MatchdoPromoImage.formatPromoTabPricingHint(promoImageOptionsData);
+            var formattedPromoPts = window.MatchdoPromoImage.formatPromoTabPricingHint(promoImageOptionsData);
+            if (formattedPromoPts) fallback = formattedPromoPts;
         }
         $('#promoImagePointsDisplay').text(fallback);
         if (window.MatchdoPromoImage && typeof window.MatchdoPromoImage.pointsPreview === 'function') {

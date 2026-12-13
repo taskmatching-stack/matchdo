@@ -172,7 +172,7 @@
             });
         }
         var token = null;
-        var pointsFlux = 10;
+        var pointsFlux = null;
         var originalFile = null;
         var originalObjectUrl = null;
         var redrawPreviewUrl = null;
@@ -281,13 +281,24 @@
         });
 
         async function loadPricing() {
+            var n = null;
             try {
                 var tok = await getToken();
-                if (!tok) return;
-                var res = await fetch('/api/me/print-generations/pricing', { headers: authHeaders() });
-                var d = await res.json().catch(function () { return {}; });
-                if (res.ok && d.points_print_asset_flux != null) pointsFlux = d.points_print_asset_flux;
+                if (tok) {
+                    var res = await fetch('/api/me/print-generations/pricing', { headers: authHeaders() });
+                    var d = await res.json().catch(function () { return {}; });
+                    if (res.ok && d.points_print_asset_flux != null) n = d.points_print_asset_flux;
+                }
             } catch (_) {}
+            if (n == null) {
+                try {
+                    var pub = await fetch('/api/points-info', { cache: 'no-store' });
+                    var info = await pub.json();
+                    if (pub.ok && info && info.points_print_asset_flux != null) n = info.points_print_asset_flux;
+                } catch (_) {}
+            }
+            if (n == null || !pointsLabel) return;
+            pointsFlux = n;
             pointsLabel.textContent = tf('printAsset.pointsLabel', '重繪 {n} 點／次（不重繪不扣點）', { n: pointsFlux });
         }
 

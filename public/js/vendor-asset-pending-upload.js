@@ -425,7 +425,12 @@
             return msg;
         }
         var AI_EDIT_UPSCALE_URL = '/client/ai-edit.html';
-        var AI_EDIT_UPSCALE_HELP_TITLE = '圖片已 ≥0.5 MP。若仍需要更大解析度，請至「我的 AI 編輯區」→ 放大（4×，輸出 ≤4MP，10 點/次）';
+        var AI_EDIT_UPSCALE_HELP_TITLE = '圖片已 ≥0.5 MP。若仍需要更大解析度，請至「我的 AI 編輯區」→ 放大（4×，輸出 ≤4MP）';
+        fetch('/api/points-info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+            var base = d && d.points_ai_upscale != null ? parseInt(d.points_ai_upscale, 10) : NaN;
+            if (isNaN(base)) return;
+            AI_EDIT_UPSCALE_HELP_TITLE = '圖片已 ≥0.5 MP。若仍需要更大解析度，請至「我的 AI 編輯區」→ 放大（4×，輸出 ≤4MP，' + (base + 1) + ' 點/次）';
+        }).catch(function () {});
         var galleryUpscaleProbe = {};
 
         function evaluatePendingUpscaleNeed(width, height) {

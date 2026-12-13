@@ -45,7 +45,7 @@
     <h2 class="h6 mt-4 mb-2" data-i18n="help.promoCameraTitle">商攝導演（行銷影像）</h2>
     <p class="text-muted small mb-2" data-i18n="help.promoCameraIntro">路徑 /promo-camera（手機 App：/promo-camera-app）。三種模式：產品攝影、空間攝影、人像攝影。</p>
     <p class="text-muted small mb-2" data-i18n="help.promoCameraSpace">空間攝影：平面配置 → 空間鎖定 → 地圖標記（A–Z）→ 平視攝影。</p>
-    <p class="text-muted small mb-3" data-i18n="help.promoCameraPoints">空間鎖定／平視：2K 約 30 點／張（4K 另計）；產品／人像依解析度計價，以頁面顯示為準。</p>
+    <p class="text-muted small mb-3" id="helpPromoCameraPoints" data-i18n="help.promoCameraPoints">空間配置與平視的點數以目前設定為準；產品／人像依解析度計價，以頁面顯示為準。</p>
     <p class="small mb-4">
       <a href="/promo-camera" data-i18n="help.goPromoCamera">前往商攝導演</a>
       ·
@@ -56,7 +56,7 @@
 
     <h2 class="h6 mt-4 mb-2" id="faq" data-i18n="help.faqTitle">常見問題</h2>
     <p class="mb-1 small"><strong data-i18n="help.faqPoints">點數怎麼算？</strong></p>
-    <p class="text-muted small mb-3"><span data-i18n="help.faqPointsABefore">產品設計：無參考圖約 15 點、有參考圖約 20 點。實境模擬、圖樣提取等依頁面顯示為準。可至 </span><a href="/subscription-plans.html" data-i18n="nav.subscriptionPlans">方案與定價</a><span data-i18n="help.faqPointsAMid"> 與 </span><a href="/credits.html" data-i18n="nav.myCredits">我的點數</a><span data-i18n="help.faqPointsAAfter"> 查看。</span></p>
+    <p class="text-muted small mb-3"><span id="helpFaqPointsBefore" data-i18n="help.faqPointsABefore">產品設計、實境模擬與圖樣提取的點數以目前設定為準。可至 </span><a href="/subscription-plans.html" data-i18n="nav.subscriptionPlans">方案與定價</a><span data-i18n="help.faqPointsAMid"> 與 </span><a href="/credits.html" data-i18n="nav.myCredits">我的點數</a><span data-i18n="help.faqPointsAAfter"> 查看。</span></p>
     <p class="mb-1 small"><strong data-i18n="help.faqVendorAssets">從廠商素材庫選擇時沒有圖？</strong></p>
     <p class="text-muted small mb-3" data-i18n="help.faqVendorAssetsA">請先選好主分類，素材會依您選擇的分類載入。若該分類尚無廠商上傳素材，會顯示「此分類下尚無廠商素材」。</p>
     <p class="mb-1 small"><strong data-i18n="help.faqVendorUpload">廠商如何讓設計者看到我的素材？</strong></p>
@@ -88,13 +88,46 @@
         var lang = (window.i18n && window.i18n.getLang) ? window.i18n.getLang() : '';
         document.documentElement.lang = (lang && lang.indexOf('en') === 0) ? 'en' : 'zh-TW';
       };
-      if (window.i18n && window.i18n.ready) {
-        window.i18n.ready.then(apply);
-      } else {
+      function fillHelpPointHints(data) {
+        if (!data) return;
+        var t = (window.i18n && window.i18n.t) ? window.i18n.t.bind(window.i18n) : function (k) { return ''; };
+        function put(id, key, map) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          var s = t(key);
+          if (!s || s === key) return;
+          Object.keys(map).forEach(function (k) {
+            if (map[k] == null) return;
+            s = s.replace(new RegExp('\\{' + k + '\\}', 'g'), String(map[k]));
+          });
+          if (s.indexOf('{') !== -1) return;
+          el.textContent = s;
+        }
+        put('helpPromoCameraPoints', 'help.promoCameraPoints', {
+          layout2k: data.points_promo_space_layout_gemini,
+          layout4k: data.points_promo_space_layout_gemini_4k,
+          eye2k: data.points_promo_space_eye_level_gemini,
+          eye4k: data.points_promo_space_eye_level_gemini_4k
+        });
+        put('helpFaqPointsBefore', 'help.faqPointsABefore', {
+          text: data.points_text_to_image,
+          img: data.points_image_to_image,
+          official: data.points_official_image_to_image,
+          scene: data.points_scene_simulate,
+          pattern: data.points_pattern_extract
+        });
+      }
+      function applyAndFill() {
         apply();
+        fetch('/api/points-info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(fillHelpPointHints).catch(function () {});
+      }
+      if (window.i18n && window.i18n.ready) {
+        window.i18n.ready.then(applyAndFill);
+      } else {
+        applyAndFill();
       }
       if (window.i18n && window.i18n.on) {
-        try { window.i18n.on('languageChanged', apply); } catch(e) {}
+        try { window.i18n.on('languageChanged', applyAndFill); } catch(e) {}
       }
     });
   </script>

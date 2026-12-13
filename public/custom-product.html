@@ -1701,7 +1701,7 @@
                                 <button type="button" class="btn btn-primary btn-generate" id="generateImageBtn">
                                     <i class="fas fa-wand-magic-sparkles me-2"></i><span data-i18n="customProduct.generate">建立設計稿</span>
                                 </button>
-                                <span class="points-hint text-muted small" id="generatePointsDisplay" title="">無參考圖 15 點／有參考圖 20 點</span>
+                                <span class="points-hint text-muted small" id="generatePointsDisplay" title="">…</span>
                             </div>
                             <div class="form-check form-switch mt-2 mb-0" id="designShowOnHomepageWrap">
                                 <input class="form-check-input" type="checkbox" role="switch" id="designShowOnHomepage" checked disabled>
@@ -1809,7 +1809,7 @@
                                     <button type="button" class="btn btn-primary btn-generate" id="sceneSimApplyBtn">
                                         <i class="fas fa-cube me-2"></i><span data-i18n="customProduct.applyToScene">套用至實境</span>
                                     </button>
-                                    <span class="points-hint text-muted small" id="sceneSimPointsDisplay" title="">約 20 點</span>
+                                    <span class="points-hint text-muted small" id="sceneSimPointsDisplay" title="">…</span>
                                 </div>
                             </div>
                             <div class="create-panel-right" id="sceneSimResultWrap">
@@ -1883,8 +1883,8 @@
                                         </div>
                                     </div>
                                     <span class="resolution-display small align-self-center" id="patternExtractResolutionDisplay" data-i18n-title="customProduct.currentResolution" title="目前解析度">1024×1024</span>
-                                    <span class="small text-muted align-self-center ms-1" id="patternExtractPointsDisplay" title="20 點起，依匯出解析度而定">20 點起，依匯出解析度 · 約 20 點</span>
-                                    <span id="patternExtractPointsHelp" class="align-self-center ms-1 d-inline-block" role="button" tabindex="0" data-i18n-aria-label="customProduct.patternExtractPointsHelpLabel" data-i18n-title="customProduct.patternExtractPointsTooltip" aria-label="點數計價說明" title=""><i class="fas fa-info-circle text-muted" style="cursor:pointer;font-size:0.85rem;opacity:0.8;"></i></span>
+                                    <span class="small text-muted align-self-center ms-1" id="patternExtractPointsDisplay" title="">…</span>
+                                    <span id="patternExtractPointsHelp" class="align-self-center ms-1 d-inline-block" role="button" tabindex="0" data-i18n-aria-label="customProduct.patternExtractPointsHelpLabel" aria-label="點數計價說明" title=""><i class="fas fa-info-circle text-muted" style="cursor:pointer;font-size:0.85rem;opacity:0.8;"></i></span>
                                     <div>
                                         <label class="form-label small mb-0" data-i18n="customProduct.outputFormat">輸出格式</label>
                                         <select id="patternExtractOutputFormat" class="form-select form-select-sm" style="width:100px;">
@@ -1928,7 +1928,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                <p class="small text-muted mt-2 mb-1" id="designToPhysicalPointsDisplay">20 點／次</p>
+                                <p class="small text-muted mt-2 mb-1" id="designToPhysicalPointsDisplay">…</p>
                                 <button type="button" class="btn btn-primary btn-generate w-100 mt-2" id="designToPhysicalApplyBtn">
                                     <i class="fas fa-cube me-2"></i><span data-i18n="customProduct.designToPhysicalApply">寫實化</span>
                                 </button>
@@ -2007,7 +2007,7 @@
                                 </section>
 
                                 <div class="promo-action-bar">
-                                    <span class="promo-points" id="promoImagePointsDisplay" data-i18n="customProduct.promoImagePointsPerRun">每張 20 點</span>
+                                    <span class="promo-points" id="promoImagePointsDisplay">…</span>
                                     <div class="form-check form-switch mb-0">
                                         <input class="form-check-input" type="checkbox" role="switch" id="promoImageShowOnHomepage" checked disabled>
                                         <label class="form-check-label small" for="promoImageShowOnHomepage" data-i18n="customProduct.showOnHomepage">展示在首頁媒體牆</label>
@@ -2102,7 +2102,7 @@
     <script src="/js/design-workspace-tabs.js?v=8"></script>
     <script src="/js/media-wall-gen-links.js?v=20260917b" defer></script>
     <script src="/js/backup-generate-confirm.js?v=20260903" defer></script>
-    <script src="/js/custom-product.js?v=185" defer></script>
+    <script src="/js/custom-product.js?v=186" defer></script>
     <script src="/js/custom-product-spec-summary-ui.js?v=20260929d2" defer></script>
     <script>
     document.addEventListener('DOMContentLoaded', function () {

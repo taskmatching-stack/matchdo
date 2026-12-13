@@ -477,7 +477,7 @@
         var Compose = window.MatchdoMaterialDualColorCompose;
         var returnTarget = window.__MATCHDO_MATERIAL_COMBO_RETURN || 'manufacturer';
         var token = null;
-        var pointsFlux = 10;
+        var pointsFlux = null;
         var swatchBlob = null;
         var swatchDirty = true;
         var lastFluxResponse = null;
@@ -1229,13 +1229,26 @@
             hexInput.addEventListener('blur', function () { if (syncPickerFromHex(picker, hexInput)) refreshSwatch(); });
         }
 
+        function showMaterialPoints(n) {
+            if (n == null || !pointsLabel) return;
+            pointsFlux = n;
+            pointsLabel.textContent = tf('materialCombo.pointsCharged', '成功後扣 {n} 點', { n: pointsFlux });
+        }
         async function loadPricing() {
+            var n = null;
             try {
                 var res = await fetch('/api/me/material-dual-color-pricing', { headers: authHeaders() });
                 var d = await res.json().catch(function () { return {}; });
-                if (res.ok && d.points_dual_color_flux != null) pointsFlux = d.points_dual_color_flux;
+                if (res.ok && d.points_dual_color_flux != null) n = d.points_dual_color_flux;
             } catch (e) {}
-            pointsLabel.textContent = tf('materialCombo.pointsCharged', '成功後扣 {n} 點', { n: pointsFlux });
+            if (n == null) {
+                try {
+                    var pub = await fetch('/api/points-info', { cache: 'no-store' });
+                    var info = await pub.json();
+                    if (pub.ok && info && info.points_material_dual_color_flux != null) n = info.points_material_dual_color_flux;
+                } catch (e2) {}
+            }
+            showMaterialPoints(n);
         }
 
         async function getToken() {
@@ -1680,7 +1693,7 @@
                 syncModeUi();
                 updateAddPendingBtnLabel();
                 refreshMaterialPresetI18n();
-                if (pointsLabel) pointsLabel.textContent = tf('materialCombo.pointsCharged', '成功後扣 {n} 點', { n: pointsFlux });
+                showMaterialPoints(pointsFlux);
                 document.documentElement.lang = window.i18n.getLang() === 'en' ? 'en' : 'zh-TW';
             }).catch(function () {});
         }

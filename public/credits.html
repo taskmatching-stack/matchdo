@@ -651,14 +651,14 @@
           ? (t('credits.backPromoCamera') || '返回商攝導演')
           : t('credits.backHome');
       }
-      fetch('/api/points-info').then(function (r) { return r.json(); }).then(function (data) {
-        var n = (data && data.points_listing_per_category != null) ? data.points_listing_per_category : 200;
+      fetch('/api/points-info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (data) {
+        if (!data || data.points_listing_per_category == null) return;
         var note = document.getElementById('pointsInfoNote');
-        if (note) { note.textContent = (t('credits.pointsInfoNote') || '').replace('{n}', n); note.style.display = 'block'; }
-      }).catch(function () {
-        var note = document.getElementById('pointsInfoNote');
-        if (note) { note.textContent = (t('credits.pointsInfoNote') || '').replace('{n}', 200); note.style.display = 'block'; }
-      });
+        if (note) {
+          note.textContent = (t('credits.pointsInfoNote') || '').replace('{n}', data.points_listing_per_category);
+          note.style.display = 'block';
+        }
+      }).catch(function () {});
     }
   }
 

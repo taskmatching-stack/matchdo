@@ -2601,24 +2601,19 @@
     var o = opts || {};
     if (isSpaceMode()) {
       if (isSpaceEyeLevel()) {
-        var e2 = o.points_space_eye_level != null ? o.points_space_eye_level : 30;
-        var e4 = o.points_space_eye_level_4k != null ? o.points_space_eye_level_4k : 50;
-        return tpl('promoCamera.pricingHintSpaceEye', '平視套圖每張 {pts2k} 點（2K／4MP）／{pts4k} 點（4K／16MP）', { pts2k: e2, pts4k: e4 });
+        if (o.points_space_eye_level == null || o.points_space_eye_level_4k == null) return '';
+        return tpl('promoCamera.pricingHintSpaceEye', '平視套圖每張 {pts2k} 點（2K／4MP）／{pts4k} 點（4K／16MP）', { pts2k: o.points_space_eye_level, pts4k: o.points_space_eye_level_4k });
       }
-      var l2 = o.points_space_layout != null ? o.points_space_layout : 30;
-      var l4 = o.points_space_layout_4k != null ? o.points_space_layout_4k : 50;
-      return tpl('promoCamera.pricingHintSpaceLayout', '空間配置每張 {pts2k} 點（2K）／{pts4k} 點（4K）', { pts2k: l2, pts4k: l4 });
+      if (o.points_space_layout == null || o.points_space_layout_4k == null) return '';
+      return tpl('promoCamera.pricingHintSpaceLayout', '空間配置每張 {pts2k} 點（2K）／{pts4k} 點（4K）', { pts2k: o.points_space_layout, pts4k: o.points_space_layout_4k });
     }
     if (isPortraitMode()) {
       if (portraitRenderMode() === 'experiment') {
-        var ex1 = o.points_portrait_experiment_1mp != null ? o.points_portrait_experiment_1mp : 20;
-        var ex4 = o.points_portrait_experiment_4mp != null ? o.points_portrait_experiment_4mp : 30;
-        return tpl('promoCamera.pricingHintPortraitExperiment', '審核友善每張 {pts1} 點（1MP）／{pts4} 點（4MP）', { pts1: ex1, pts4: ex4 });
+        if (o.points_portrait_experiment_1mp == null || o.points_portrait_experiment_4mp == null) return '';
+        return tpl('promoCamera.pricingHintPortraitExperiment', '審核友善每張 {pts1} 點（1MP）／{pts4} 點（4MP）', { pts1: o.points_portrait_experiment_1mp, pts4: o.points_portrait_experiment_4mp });
       }
-      var p1 = o.points_portrait_1mp != null ? o.points_portrait_1mp : 20;
-      var p4 = o.points_portrait_4mp != null ? o.points_portrait_4mp : 30;
-      var p16 = o.points_portrait_16mp != null ? o.points_portrait_16mp : 50;
-      return tpl('promoCamera.pricingHintPortrait', '人像每張 {pts1} 點（1MP）／{pts4} 點（4MP）／{pts16} 點（16MP）', { pts1: p1, pts4: p4, pts16: p16 });
+      if (o.points_portrait_1mp == null || o.points_portrait_4mp == null || o.points_portrait_16mp == null) return '';
+      return tpl('promoCamera.pricingHintPortrait', '人像每張 {pts1} 點（1MP）／{pts4} 點（4MP）／{pts16} 點（16MP）', { pts1: o.points_portrait_1mp, pts4: o.points_portrait_4mp, pts16: o.points_portrait_16mp });
     }
     if (Promo.formatPromoCameraPricingHint) return Promo.formatPromoCameraPricingHint(o);
     return '';

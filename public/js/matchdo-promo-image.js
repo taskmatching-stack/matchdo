@@ -162,22 +162,25 @@
 
   /** 情境圖 TAB：固定每張點數說明（來自 /api/promo-image/options） */
   function formatPromoTabPricingHint(data) {
-    var std = data && data.points_standard != null ? data.points_standard : 20;
-    var sub = data && data.points_subscriber != null ? data.points_subscriber : 15;
+    if (!data || data.points_standard == null) return '';
+    var std = data.points_standard;
+    var sub = data.points_subscriber != null ? data.points_subscriber : null;
     if (global.i18n && typeof global.i18n.t === 'function') {
       var tpl = global.i18n.t('customProduct.promoImagePricingPerImage');
-      if (tpl && tpl !== 'customProduct.promoImagePricingPerImage') {
+      if (tpl && tpl !== 'customProduct.promoImagePricingPerImage' && sub != null) {
         return tpl.replace('{std}', std).replace('{sub}', sub);
       }
     }
+    if (sub == null) return '每張 ' + std + ' 點';
     return '每張 ' + std + ' 點（訂閱會員 ' + sub + ' 點）';
   }
 
   /** 攝影模擬：依 MP 計價說明（來自 /api/promo-camera/options） */
   function formatPromoCameraPricingHint(data) {
-    var std = data && data.points_standard != null ? data.points_standard : 20;
-    var sub = data && data.points_subscriber != null ? data.points_subscriber : 10;
-    var extra = data && data.points_per_extra_mp != null ? data.points_per_extra_mp : 10;
+    if (!data || data.points_standard == null || data.points_subscriber == null || data.points_per_extra_mp == null) return '';
+    var std = data.points_standard;
+    var sub = data.points_subscriber;
+    var extra = data.points_per_extra_mp;
     if (global.i18n && typeof global.i18n.t === 'function') {
       var tpl = global.i18n.t('promoCamera.pricingHint');
       if (tpl && tpl !== 'promoCamera.pricingHint') {
@@ -189,9 +192,8 @@
 
   function estimatePromoCameraPointsLocal(width, height, options) {
     var opts = options || {};
-    var base = opts.points_standard != null ? opts.points_standard : 20;
-    var perExtra = opts.points_per_extra_mp != null ? opts.points_per_extra_mp : 10;
-    return estimatePointsLocal(width, height, base, perExtra);
+    if (opts.points_standard == null || opts.points_per_extra_mp == null) return null;
+    return estimatePointsLocal(width, height, opts.points_standard, opts.points_per_extra_mp);
   }
 
   function ratioSelectHtml(selected, className) {
