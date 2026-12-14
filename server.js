@@ -1950,16 +1950,18 @@ async function getPromoPortraitPointsConfig() {
     }
 }
 
-/** 商攝訂閱價＝該檔一般價 − 5 */
+/** 商攝訂閱價＝該檔一般價 − PROMO_CAMERA_SUBSCRIBER_DISCOUNT（方案三／四） */
+const PROMO_CAMERA_SUBSCRIBER_DISCOUNT = 2;
+
 function promoCameraSubscriberFromStandard(standardPoints) {
     const n = parseInt(standardPoints, 10);
     const std = Number.isFinite(n) && n >= 0 ? n : 0;
-    return Math.max(0, std - 5);
+    return Math.max(0, std - PROMO_CAMERA_SUBSCRIBER_DISCOUNT);
 }
 
 /**
- * 人像點數（對外一律用 MP）：清晰／氛圍／混合一般 20／30／50；方案三／四各少 5 點 → 15／25／45。
- * 實驗模式用獨立價（1／4 MP），不套訂閱 −5。
+ * 人像點數（對外一律用 MP）：清晰／氛圍／混合一般 20／30／50；方案三／四各少 2 點 → 18／28／48。
+ * 實驗模式用獨立價（1／4 MP），不套訂閱 −2。
  */
 async function getPointsPromoCameraPortrait(userId, tier, renderMode) {
     const t = promoSpaceGemini.normalizeSpaceResolutionTier(tier);
@@ -26385,7 +26387,7 @@ async function fulfillSubscriptionAfterPayment(order, options) {
     }
 }
 
-/** 商攝導演 −5：僅方案三／四（月費 ≥900）。方案二與免費為一般價。 */
+/** 商攝導演 −2：僅方案三／四（月費 ≥900）。方案二與免費為一般價。 */
 async function hasPromoCameraPointDiscount(userId) {
     if (!userId) return false;
     const tier = await embedSimulator.resolveEmbedPlanTier(supabase, userId);
@@ -27057,7 +27059,7 @@ async function getPointsPromoImageForResolution(width, height) {
     return cfg.standard;
 }
 
-/** 攝影模擬頁：1 MP 基礎點數 + 每多 1 MP 加點（訂閱＝一般價 − 5） */
+/** 攝影模擬頁：1 MP 基礎點數 + 每多 1 MP 加點（訂閱＝一般價 − 2） */
 async function getPromoCameraPointsConfig() {
     const { data: rows } = await supabase.from('payment_config').select('key, value').in('key', [
         'points_promo_camera_standard', 'points_promo_camera_per_extra_mp',
