@@ -125,7 +125,7 @@ Seed：`docs/add-promo-space-gemini-config.sql`。規劃模擬：`docs/add-promo
 | 鍵 | 預設 model ID |
 |----|----------------|
 | `gemini_model` | `gemini-2.5-flash-lite` |
-| `gemini_model_read` | `gemini-3-flash-preview` |
+| `gemini_model_read` | `gemini-3.1-flash-lite` |
 | `gemini_model_tagging` | `gemini-3.1-flash-lite` |
 | `gemini_model_material_optimize` | `gemini-3.1-flash-lite-image` |
 | `gemini_model_material_combo_lite` | `gemini-3.1-flash-lite-image` |

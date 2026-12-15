@@ -94,8 +94,8 @@ const { GoogleGenAI } = require('@google/genai');
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 // 翻譯 prompt 用：可後台設定，見 getTranslationModelName。若報錯 404/模型不存在，請改為 gemini-2.0-flash 或 gemini-1.5-flash
 const GEMINI_MODEL_TRANSLATION_DEFAULT = 'gemini-2.5-flash-lite';
-// 讀圖／分析／估算等：可後台設定，見 getReadModelName（若 404 可改為 gemini-2.0-flash）
-const GEMINI_MODEL_READ_DEFAULT = 'gemini-3-flash-preview';
+// 讀圖／分析／估算等：可後台設定，見 getReadModelName（勿用 gemini-3-flash-preview，價約 2× lite）
+const GEMINI_MODEL_READ_DEFAULT = 'gemini-3.1-flash-lite';
 /** 廠商／官方／供應商材料與版型 AI 重繪（img2img；預設 Nano Banana Lite） */
 const GEMINI_MODEL_MATERIAL_OPTIMIZE_DEFAULT = 'gemini-3.1-flash-lite-image';
 /** 材料組合生圖：僅色卡（Nano Banana Lite）／色卡+印花（Flash）— 可後台設定 */
