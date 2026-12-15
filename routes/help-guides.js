@@ -202,6 +202,73 @@ function registerHelpGuideRoutes(app, deps) {
         }
     });
 
+    /** 左欄 ↑↓：只改 sort_order，不觸碰標題／區塊內容 */
+    app.post('/api/admin/help-guides/reorder', async (req, res) => {
+        try {
+            if (!(await requireAdmin(req, res))) return;
+            const kind = String((req.body && req.body.kind) || '').trim();
+            const id = String((req.body && req.body.id) || '').trim();
+            const direction = String((req.body && req.body.direction) || '').trim();
+            if (!id || (kind !== 'folder' && kind !== 'page')) {
+                return res.status(400).json({ error: '請指定 kind 與 id' });
+            }
+            if (direction !== 'up' && direction !== 'down') {
+                return res.status(400).json({ error: 'direction 須為 up 或 down' });
+            }
+            const now = new Date().toISOString();
+            let rows = [];
+            let table = '';
+            if (kind === 'folder') {
+                table = 'help_guide_folders';
+                const { data, error } = await supabase
+                    .from(table)
+                    .select('id, sort_order')
+                    .order('sort_order', { ascending: true })
+                    .order('created_at', { ascending: true });
+                if (error) throw error;
+                rows = data || [];
+            } else {
+                table = 'help_guide_pages';
+                const { data: page, error: pErr } = await supabase
+                    .from(table)
+                    .select('id, folder_id')
+                    .eq('id', id)
+                    .maybeSingle();
+                if (pErr) throw pErr;
+                if (!page) return res.status(404).json({ error: '找不到文章' });
+                const { data, error } = await supabase
+                    .from(table)
+                    .select('id, sort_order')
+                    .eq('folder_id', page.folder_id)
+                    .order('sort_order', { ascending: true })
+                    .order('created_at', { ascending: true });
+                if (error) throw error;
+                rows = data || [];
+            }
+            const idx = rows.findIndex(function (r) { return r.id === id; });
+            if (idx < 0) return res.status(404).json({ error: '找不到項目' });
+            const swapWith = direction === 'up' ? idx - 1 : idx + 1;
+            if (swapWith < 0 || swapWith >= rows.length) {
+                return res.json({ ok: true, moved: false });
+            }
+            const ordered = rows.map(function (r) { return r.id; });
+            const tmp = ordered[idx];
+            ordered[idx] = ordered[swapWith];
+            ordered[swapWith] = tmp;
+            for (let i = 0; i < ordered.length; i++) {
+                const { error: uErr } = await supabase
+                    .from(table)
+                    .update({ sort_order: i * 10, updated_at: now })
+                    .eq('id', ordered[i]);
+                if (uErr) throw uErr;
+            }
+            res.json({ ok: true, moved: true });
+        } catch (e) {
+            console.error('POST help-guides/reorder:', e);
+            res.status(400).json({ error: e.message || '排序失敗' });
+        }
+    });
+
     app.delete('/api/admin/help-guides/folders/:id', async (req, res) => {
         try {
             if (!(await requireAdmin(req, res))) return;

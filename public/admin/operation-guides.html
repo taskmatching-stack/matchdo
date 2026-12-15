@@ -8,8 +8,12 @@
   <link href="/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet" />
   <style>
-    .og-tree-item { cursor: pointer; }
+    .og-tree-item { cursor: pointer; display: flex; align-items: center; gap: .25rem; }
     .og-tree-item.active { background: #e8eef4; }
+    .og-tree-item .og-tree-label { flex: 1; min-width: 0; }
+    .og-tree-item .og-sort { line-height: 1; padding: 0 .15rem; color: #6c757d; text-decoration: none; }
+    .og-tree-item .og-sort:hover { color: #0d6efd; }
+    .og-tree-item .og-sort:disabled { opacity: .25; pointer-events: none; }
     .og-block { border: 1px solid #dee2e6; border-radius: .35rem; padding: .75rem; margin-bottom: .75rem; background: #fff; }
     .og-media-slot { border: 1px dashed #ced4da; border-radius: .3rem; padding: .5rem; background: #f8f9fa; }
     .og-media-slot img { max-height: 140px; }
@@ -46,7 +50,7 @@
           <div class="col-lg-4 mb-3">
             <div class="card">
               <div class="card-header d-flex justify-content-between align-items-center">
-                <span>資料夾／文章</span>
+                <span>資料夾／文章 <span class="text-muted fw-normal small">↑↓ 排序</span></span>
                 <button type="button" class="btn btn-sm btn-primary" id="btnNewFolder">新增資料夾</button>
               </div>
               <div class="card-body p-2" id="ogTree"><span class="text-muted small">載入中…</span></div>
@@ -385,24 +389,36 @@
     return null;
   }
 
+  function sortBtnsHtml(kind, id, index, total) {
+    var upDis = index <= 0 ? ' disabled' : '';
+    var downDis = index >= total - 1 ? ' disabled' : '';
+    return '<span class="og-sort-btns flex-shrink-0">' +
+      '<button type="button" class="btn btn-link btn-sm og-sort" data-kind="' + esc(kind) + '" data-id="' + esc(id) + '" data-dir="up" title="上移"' + upDis + '>↑</button>' +
+      '<button type="button" class="btn btn-link btn-sm og-sort" data-kind="' + esc(kind) + '" data-id="' + esc(id) + '" data-dir="down" title="下移"' + downDis + '>↓</button>' +
+      '</span>';
+  }
+
   function renderTree() {
     var el = document.getElementById('ogTree');
     if (!tree.length) {
       el.innerHTML = '<p class="small text-muted mb-0 px-2">尚無資料夾。請先新增。</p>';
       return;
     }
-    el.innerHTML = tree.map(function (f) {
-      var open = sel.folderId === f.id;
-      var pages = (f.pages || []).map(function (p) {
+    el.innerHTML = tree.map(function (f, fi) {
+      var pageList = f.pages || [];
+      var pages = pageList.map(function (p, pi) {
         var active = sel.kind === 'page' && sel.pageId === p.id ? ' active' : '';
         return '<div class="og-tree-item rounded px-2 py-1 ms-3 small' + active + '" data-kind="page" data-id="' + esc(p.id) + '">' +
-          esc(p.title) + (p.is_published ? '' : ' <span class="text-muted">草稿</span>') + '</div>';
+          '<span class="og-tree-label">' + esc(p.title) + (p.is_published ? '' : ' <span class="text-muted">草稿</span>') + '</span>' +
+          sortBtnsHtml('page', p.id, pi, pageList.length) +
+          '</div>';
       }).join('');
       var fActive = sel.kind === 'folder' && sel.folderId === f.id ? ' active' : '';
       return '<div class="mb-2">' +
         '<div class="og-tree-item rounded px-2 py-1' + fActive + '" data-kind="folder" data-id="' + esc(f.id) + '">' +
-        '<strong>' + esc(f.title) + '</strong> <span class="text-muted small">/' + esc(f.slug) + '</span>' +
-        (f.is_published ? '' : ' <span class="badge bg-secondary">草稿</span>') +
+        '<span class="og-tree-label"><strong>' + esc(f.title) + '</strong> <span class="text-muted small">/' + esc(f.slug) + '</span>' +
+        (f.is_published ? '' : ' <span class="badge bg-secondary">草稿</span>') + '</span>' +
+        sortBtnsHtml('folder', f.id, fi, tree.length) +
         '</div>' + pages +
         '<button type="button" class="btn btn-link btn-sm py-0 ms-3 btn-new-page" data-folder="' + esc(f.id) + '">＋新增文章</button>' +
         '</div>';
@@ -889,6 +905,22 @@
   }
 
   document.getElementById('ogTree').addEventListener('click', function (e) {
+    var sortBtn = e.target.closest('.og-sort');
+    if (sortBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (sortBtn.disabled) return;
+      var kind = sortBtn.getAttribute('data-kind');
+      var id = sortBtn.getAttribute('data-id');
+      var dir = sortBtn.getAttribute('data-dir');
+      (async function () {
+        try {
+          await api('POST', '/api/admin/help-guides/reorder', { kind: kind, id: id, direction: dir });
+          await loadTree(true);
+        } catch (err) { showMsg(err.message, true); }
+      })();
+      return;
+    }
     var pageBtn = e.target.closest('.btn-new-page');
     if (pageBtn) {
       e.preventDefault();
