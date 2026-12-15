@@ -1581,9 +1581,9 @@ async function generatePromoPortraitStage3Lighting(lookBuffer, renderMode, extra
         prompt: prompt,
         width: fluxSize.width,
         height: fluxSize.height,
-        safety_tolerance: safetyTolerance,
-        output_format: 'jpeg'
+        safety_tolerance: safetyTolerance
     };
+    assignBflOutputFormat(body, endpointUrl, 'jpeg');
     if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') body.disable_pup = true;
     assignBflFluxEditImages(body, endpointUrl, [lookBuffer.toString('base64')]);
     await applyBflFlux31ModeIfNeeded(body, endpointUrl, { fluxConfigKey: configKey });
@@ -2160,9 +2160,9 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
         prompt: prompt,
         width: 1024,
         height: 1024,
-        safety_tolerance: safetyTolerance,
-        output_format: 'png'
+        safety_tolerance: safetyTolerance
     };
+    assignBflOutputFormat(body, endpointUrl, 'png');
     if (fluxFamily === 'flux2') body.disable_pup = !promptUpsampling;
     assignBflFluxEditImages(body, endpointUrl, [inputImage]);
     await applyBflFlux31ModeIfNeeded(body, endpointUrl, { fluxConfigKey: fluxConfigKey });
@@ -21922,13 +21922,31 @@ async function getBflFlux31ModeForConfigKey(fluxModelConfigKey) {
         || 'quality';
 }
 
-/** @returns {'flux2'|'flux3'|'flux31'} */
+/** @returns {'flux2'|'flux3'|'flux3klein'|'flux31'} */
 function getBflFluxEndpointFamily(endpointUrl) {
     const u = String(endpointUrl || '').toLowerCase();
     if (u.includes('/flux-3.1-image')) return 'flux31';
-    if (u.includes('/flux-3-image-klein')) return 'flux3';
+    if (u.includes('/flux-3-image-klein')) return 'flux3klein';
     if (u.includes('/flux-3-image')) return 'flux3';
     return 'flux2';
+}
+
+/**
+ * FLUX 3 Image（/v1/flux-3-image）拒收 output_format（422 extra_forbidden）。
+ * Klein、3.1、FLUX 2 可送 jpeg／png。官方：Klein＝FLUX 3 同欄位＋seed／steps／output_format。
+ */
+function bflEndpointSupportsOutputFormat(endpointUrl) {
+    const family = getBflFluxEndpointFamily(endpointUrl);
+    return family === 'flux2' || family === 'flux31' || family === 'flux3klein';
+}
+
+function assignBflOutputFormat(body, endpointUrl, outputFormat) {
+    if (!body || typeof body !== 'object') return;
+    if (!bflEndpointSupportsOutputFormat(endpointUrl)) {
+        delete body.output_format;
+        return;
+    }
+    body.output_format = (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg';
 }
 
 /** FLUX 3／3.1 未核准更高審核級時上限是 4，送 5／6 會 422。FLUX 2 仍可到 6。 */
@@ -22117,12 +22135,12 @@ async function generateImageWithFlux2ProTextToImage(prompt, seed, outputFormat, 
         prompt,
         width: 1024,
         height: 1024,
-        output_format: fmt,
         safety_tolerance: bflSafetyToleranceForEndpoint(
             endpoint,
             tOpts.safetyTolerance != null ? tOpts.safetyTolerance : FLUX_SAFETY_TOLERANCE_DEFAULT
         )
     };
+    assignBflOutputFormat(body, endpoint, fmt);
     appendBflFluxSeedIfSupported(body, endpoint, seed);
     if (getBflFluxEndpointFamily(endpoint) === 'flux2') {
         applyBflFluxPromptRewriteBody(body, endpoint, tOpts.promptUpsampling);
@@ -22167,7 +22185,8 @@ async function generateImageWithFlux2Pro(prompt, referenceImages, seed, outputFo
         opts.captureOut.prompt = prompt;
         opts.captureOut.referenceCount = images.length;
     }
-    const body = { prompt, output_format: fmt, width: outW, height: outH };
+    const body = { prompt, width: outW, height: outH };
+    assignBflOutputFormat(body, endpoint, fmt);
     appendBflFluxSeedIfSupported(body, endpoint, seed);
     body.safety_tolerance = bflSafetyToleranceForEndpoint(
         endpoint,
@@ -22256,9 +22275,9 @@ async function bflPlaygroundTextToImage(endpointUrl, prompt, width, height, seed
         prompt,
         width: Math.min(2048, Math.max(512, Number(width) || 1024)),
         height: Math.min(2048, Math.max(512, Number(height) || 1024)),
-        output_format: (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg',
         safety_tolerance: 2
     };
+    assignBflOutputFormat(body, endpointUrl, outputFormat);
     appendBflFluxSeedIfSupported(body, endpointUrl, seed);
     if (getBflFluxEndpointFamily(endpointUrl) === 'flux2') {
         applyBflFluxPromptRewriteBody(body, endpointUrl, extra.promptUpsampling);
@@ -22298,10 +22317,10 @@ async function bflPlaygroundImageEdit(endpointUrl, prompt, referenceImages, widt
     const h = Math.min(2048, Math.max(512, Number(height) || 1024));
     const body = {
         prompt,
-        output_format: (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg',
         width: w,
         height: h
     };
+    assignBflOutputFormat(body, endpointUrl, outputFormat);
     appendBflFluxSeedIfSupported(body, endpointUrl, seed);
     if (family === 'flux2') {
         body.input_image = images[0];
@@ -22613,10 +22632,10 @@ async function generateSceneSimulateImage(environmentImageBase64, productImageBa
     const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
     const body = {
         prompt,
-        output_format: 'jpeg',
         width: 1024,
         height: 1024
     };
+    assignBflOutputFormat(body, endpoint, 'jpeg');
     assignBflFluxEditImages(body, endpoint, [environmentImageBase64, productImageBase64]);
     appendBflFluxSeedIfSupported(body, endpoint, seed);
     await applyBflFlux31ModeIfNeeded(body, endpoint, { fluxConfigKey: 'bfl_flux_model_scene_pattern' });
@@ -22652,10 +22671,10 @@ async function generatePatternExtractWithFlux(imageBase64, userPrompt, seamless,
     const endpoint = await getBflFluxEndpointForConfigKey('bfl_flux_model_scene_pattern');
     const body = {
         prompt,
-        output_format: fmt,
         width: w,
         height: h
     };
+    assignBflOutputFormat(body, endpoint, fmt);
     assignBflFluxEditImages(body, endpoint, [imageBase64]);
     appendBflFluxSeedIfSupported(body, endpoint, seed);
     await applyBflFlux31ModeIfNeeded(body, endpoint, { fluxConfigKey: 'bfl_flux_model_scene_pattern' });
