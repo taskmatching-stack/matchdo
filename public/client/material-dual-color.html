@@ -536,23 +536,26 @@
             return t('materialCombo.edgeAccentThird', '配色 ↔ 輔色');
         }
 
+        /** 連動材質欄：僅在狀態真的變了才寫 value／readOnly，避免每次 input 打斷中文 IME 組字 */
         function syncLinkedMaterialFields() {
             if (isZoneLinked('accent')) {
-                accentMaterial.value = (mainMaterial.value || '').trim();
-                accentMaterial.readOnly = true;
+                var accentNext = mainMaterial.value || '';
+                if (accentMaterial.value !== accentNext) accentMaterial.value = accentNext;
+                if (!accentMaterial.readOnly) accentMaterial.readOnly = true;
                 accentMaterial.classList.add('mdc-mat-linked');
             } else {
-                accentMaterial.readOnly = false;
+                if (accentMaterial.readOnly) accentMaterial.readOnly = false;
                 accentMaterial.classList.remove('mdc-mat-linked');
             }
             if (thirdMaterial) {
                 if (isZoneLinked('third')) {
                     var src = isZoneLinked('accent') ? accentMaterial : mainMaterial;
-                    thirdMaterial.value = (src && src.value || '').trim();
-                    thirdMaterial.readOnly = true;
+                    var thirdNext = (src && src.value) || '';
+                    if (thirdMaterial.value !== thirdNext) thirdMaterial.value = thirdNext;
+                    if (!thirdMaterial.readOnly) thirdMaterial.readOnly = true;
                     thirdMaterial.classList.add('mdc-mat-linked');
                 } else {
-                    thirdMaterial.readOnly = false;
+                    if (thirdMaterial.readOnly) thirdMaterial.readOnly = false;
                     thirdMaterial.classList.remove('mdc-mat-linked');
                 }
             }
@@ -1545,13 +1548,23 @@
             }
         });
 
-        [mainMaterial, accentMaterial].forEach(function (el) {
-            if (el) el.addEventListener('input', function () {
+        function onMaterialFieldInput(ev) {
+            /* 組字中勿同步連動欄（寫 value／readOnly 會取消 IME，導致無法切中文輸入） */
+            if (ev && (ev.isComposing || ev.inputType === 'insertCompositionText')) {
+                updateGenerateEnabled();
+                return;
+            }
+            syncLinkedMaterialFields();
+            updateGenerateEnabled();
+        }
+        [mainMaterial, accentMaterial, thirdMaterial].forEach(function (el) {
+            if (!el) return;
+            el.addEventListener('input', onMaterialFieldInput);
+            el.addEventListener('compositionend', function () {
                 syncLinkedMaterialFields();
                 updateGenerateEnabled();
             });
         });
-        if (thirdMaterial) thirdMaterial.addEventListener('input', function () { updateGenerateEnabled(); });
         document.querySelectorAll('input[name="mdc-print-kind"]').forEach(function (el) {
             el.addEventListener('change', function () { syncPrintKindVisibility(); });
         });
