@@ -51,12 +51,6 @@
         }
         .mdc-step-card { border-radius: 12px; border: 1px solid rgba(88, 100, 112, 0.14); }
         .mdc-color-row input[type="color"] { width: 3rem; height: 2.25rem; padding: 0.15rem; cursor: pointer; }
-        /* Windows：避開原生選色器內建滴管（會鎖 IME），外觀仍是色塊 */
-        .mdc-color-row .mdc-color-eyedrop-btn {
-            width: 3rem; height: 2.25rem; padding: 0.15rem; cursor: crosshair;
-            border: 1px solid #767676; border-radius: 0.25rem; box-sizing: border-box;
-            flex: 0 0 auto; background-clip: content-box;
-        }
         .mdc-pattern-preview {
             margin-top: 0.5rem; max-width: 120px;
         }
@@ -472,7 +466,7 @@
     <script src="/js/backup-generate-confirm.js?v=20260903"></script>
     <script>
     (function () {
-        window.__MATCHDO_DUAL_COLOR_BUILD = 'ime-eyedropper-focus-cycle-20261216';
+        window.__MATCHDO_DUAL_COLOR_BUILD = 'native-color-restore-20261216';
         function t(key, fb) {
             var v = (window.i18n && window.i18n.t) ? window.i18n.t(key) : key;
             return (v && v !== key) ? v : (fb != null ? fb : key);
@@ -1264,97 +1258,14 @@
             return swatchBlob;
         }
 
-        var colorSwatchPainters = [];
         function refreshSwatch() {
-            colorSwatchPainters.forEach(function (fn) {
-                try { fn(); } catch (e) {}
-            });
             paintSwatchPreview();
-        }
-
-        // Windows Chromium bug (WICG eyedropper-api#32): native color eyedropper
-        // leaves window IME stuck until another browser window/tab takes focus.
-        // In-page focus tricks do nothing — must open/close a real popup window.
-        function isWindowsChromiumImeEyedropperBug() {
-            return /Windows/i.test(navigator.userAgent || '')
-                && typeof window.EyeDropper === 'function';
-        }
-
-        function openImeRecoverPopup() {
-            try {
-                var left = Math.max(0, (window.screenLeft || screen.availLeft || 0) + (window.outerWidth || 0) - 2);
-                var top = Math.max(0, (window.screenTop || screen.availTop || 0) + (window.outerHeight || 0) - 2);
-                return window.open(
-                    'about:blank',
-                    'matchdo_ime_recover',
-                    'popup=yes,width=1,height=1,left=' + left + ',top=' + top
-                );
-            } catch (e) {
-                return null;
-            }
-        }
-
-        function closeImeRecoverPopup(win) {
-            if (!win || win.closed) return;
-            try { win.close(); } catch (e) {}
-            try { window.focus(); } catch (e2) {}
         }
 
         function bindColorSync(picker, hexInput) {
             picker.addEventListener('input', function () { syncHexFromPicker(picker, hexInput); refreshSwatch(); });
             hexInput.addEventListener('change', function () { if (syncPickerFromHex(picker, hexInput)) refreshSwatch(); });
             hexInput.addEventListener('blur', function () { if (syncPickerFromHex(picker, hexInput)) refreshSwatch(); });
-
-            if (!isWindowsChromiumImeEyedropperBug() || !picker || !picker.parentNode) return;
-
-            // Replace native color dialog (its eyedropper breaks IME) with EyeDropper
-            // + popup focus cycle, keeping the same color-square control.
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'mdc-color-eyedrop-btn';
-            ['aria-label', 'data-i18n-aria-label'].forEach(function (name) {
-                if (picker.hasAttribute(name)) btn.setAttribute(name, picker.getAttribute(name));
-            });
-            btn.title = t('materialCombo.eyedropperTitle', '從畫面取色');
-            function paintBtn() {
-                btn.style.backgroundColor = picker.value || '#000000';
-            }
-            paintBtn();
-            colorSwatchPainters.push(paintBtn);
-            picker.hidden = true;
-            picker.parentNode.insertBefore(btn, picker);
-
-            var picking = false;
-            btn.addEventListener('click', function () {
-                if (picking) return;
-                picking = true;
-                btn.disabled = true;
-                var recover = openImeRecoverPopup();
-                try { window.focus(); } catch (e0) {}
-                var ed = new window.EyeDropper();
-                ed.open().then(function (result) {
-                    if (result && result.sRGBHex) {
-                        picker.value = result.sRGBHex;
-                        picker.dispatchEvent(new Event('input', { bubbles: true }));
-                        picker.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                }).catch(function () {
-                    /* user cancelled */
-                }).finally(function () {
-                    closeImeRecoverPopup(recover);
-                    // Re-seat IME onto a text control after the window focus cycle.
-                    setTimeout(function () {
-                        try {
-                            if (hexInput) {
-                                hexInput.focus({ preventScroll: true });
-                                hexInput.blur();
-                            }
-                        } catch (e1) {}
-                        picking = false;
-                        btn.disabled = false;
-                    }, 30);
-                });
-            });
         }
 
         function showMaterialPoints(n) {
