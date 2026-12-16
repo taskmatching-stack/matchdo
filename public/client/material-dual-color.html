@@ -63,6 +63,17 @@
             display: inline-block; width: 2.25rem; height: 1.35rem;
             border-radius: 4px; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; margin-right: 0.35rem;
         }
+        .mdc-pal-slot-chip {
+            display: inline-flex; flex-direction: column; align-items: stretch;
+            gap: 0.25rem; padding: 0.35rem; border: 1px solid rgba(0,0,0,.08);
+            border-radius: 0.4rem; background: #fff; min-width: 6.5rem;
+        }
+        .mdc-pal-slot-chip .mdc-pal-swatch { width: 100%; height: 1.6rem; margin: 0; }
+        .mdc-pal-slot-chip .mdc-pal-slot-name { font-size: 0.75rem; line-height: 1.2; }
+        .mdc-pal-slot-actions { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+        .mdc-pal-slot-actions .btn { font-size: 0.7rem; padding: 0.1rem 0.35rem; line-height: 1.3; }
+        .mdc-pal-cell-actions { display: flex; flex-wrap: wrap; gap: 0.15rem; margin-top: 0.25rem; }
+        .mdc-pal-cell-actions .btn { font-size: 0.7rem; padding: 0.05rem 0.3rem; line-height: 1.25; }
         #mdcPalTypeTabs .nav-link { font-size: 0.875rem; }
         .mdc-pal-drag-handle {
             cursor: grab; color: #8892a0; user-select: none; padding: 0.15rem 0.35rem;
@@ -382,6 +393,12 @@
                             <button type="button" class="nav-link" data-pal-scope="mine" data-i18n="materialCombo.pal.scopeMine">我的</button>
                         </li>
                     </ul>
+                    <div id="mdcPalSlotPanel" class="border rounded p-2 mb-3 bg-light">
+                        <p class="small mb-1 fw-semibold" data-i18n="materialCombo.pal.slotTitle">金屬／木質單色</p>
+                        <p class="small text-muted mb-2" data-i18n="materialCombo.pal.slotHint">點色塊旁的「主色／配色／輔色」放入對應格；可連續選多色。</p>
+                        <ul class="nav nav-pills flex-wrap gap-1 mb-2" id="mdcPalSlotGroupTabs" role="tablist"></ul>
+                        <div id="mdcPalSlotChips" class="d-flex flex-wrap gap-2"></div>
+                    </div>
                     <div class="btn-group btn-group-sm mb-2" role="group" aria-label="色數篩選" id="mdcPalColorCountTabs">
                         <button type="button" class="btn btn-outline-secondary active" data-pal-count="2" data-i18n="materialCombo.colorCount2">雙色</button>
                         <button type="button" class="btn btn-outline-secondary" data-pal-count="3" data-i18n="materialCombo.colorCount3">三色</button>
@@ -443,7 +460,7 @@
     <script src="/js/i18n.js"></script>
     <script src="/js/site-header.js?v=20260807-i18n2"></script>
     <script src="/js/material-dual-color-compose.js?v=20260810-mix"></script>
-    <script src="/js/material-color-palette-picker.js?v=20260807-i18n1"></script>
+    <script src="/js/material-color-palette-picker.js?v=20260916-slot1"></script>
     <script src="/js/matchdo-image-drop.js"></script>
     <script src="/js/material-preset-chips.js?v=20260807n"></script>
     <script src="/js/backup-generate-confirm.js?v=20260903"></script>
@@ -1612,6 +1629,26 @@
                             : 'dual_75_25';
                         var presetEl = document.querySelector('input[name="mdc-dual-ratio"][value="' + preset + '"]');
                         if (presetEl) presetEl.checked = true;
+                    }
+                    syncModeUi();
+                },
+                applySlotHex: function (slot, hex) {
+                    var h = Compose.normalizeHex(hex);
+                    if (!h) return;
+                    lastSourcePalette = null;
+                    if (slot === 'third') {
+                        var count3 = document.getElementById('mdc-count-3');
+                        if (count3) count3.checked = true;
+                        if (thirdHex && thirdColor) {
+                            thirdHex.value = h;
+                            thirdColor.value = h;
+                        }
+                    } else if (slot === 'accent') {
+                        accentHex.value = h;
+                        accentColor.value = h;
+                    } else {
+                        mainHex.value = h;
+                        mainColor.value = h;
                     }
                     syncModeUi();
                 },

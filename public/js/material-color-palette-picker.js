@@ -1,7 +1,8 @@
 /**
  * 材料組合「配色範例」：官方｜我的 × 雙色｜三色 × 類型 Tab × 表格一鍵套用
+ * 另含內建金屬／木質單色：可指定放入主色／配色／輔色。
  * 「我的」同一類型＋同色數內可拖曳把手調整 sort_order。
- * 套用＝填表單（色數／HEX／比重），不自動存、不自動生圖。
+ * 套用整組＝填表單（色數／HEX／比重），不自動存、不自動生圖。
  */
 (function (global) {
     'use strict';
@@ -30,9 +31,81 @@
         return null;
     }
 
+    /** 前端內建單色庫（不依賴 DB seed；點選後指定主色／配色／輔色） */
+    var BUILTIN_SLOT_GROUPS = [
+        {
+            key: 'metal',
+            nameKey: 'materialCombo.pal.groupMetal',
+            nameFb: '金屬色',
+            colors: [
+                { name: '不鏽鋼銀', name_en: 'Stainless Silver', hex: '#C0C4C8' },
+                { name: '鋁銀', name_en: 'Aluminum Silver', hex: '#D8DADF' },
+                { name: '純銀', name_en: 'Fine Silver', hex: '#E8E8EA' },
+                { name: '太空灰', name_en: 'Space Grey', hex: '#6E6E73' },
+                { name: '鈦灰', name_en: 'Titanium Grey', hex: '#8A8F96' },
+                { name: '槍金屬', name_en: 'Gunmetal', hex: '#53565A' },
+                { name: '炭黑', name_en: 'Charcoal Metal', hex: '#2B2B2B' },
+                { name: '黃銅', name_en: 'Brass', hex: '#C4A35A' },
+                { name: '香檳金', name_en: 'Champagne Gold', hex: '#D4B98C' },
+                { name: '拋光金', name_en: 'Polished Gold', hex: '#D4AF37' },
+                { name: '古銅', name_en: 'Antique Copper', hex: '#B87333' },
+                { name: '青銅', name_en: 'Bronze', hex: '#8C7853' },
+                { name: '玫瑰金', name_en: 'Rose Gold', hex: '#B76E79' },
+                { name: '陽極藍鋁', name_en: 'Anodized Blue', hex: '#3A6EA5' }
+            ]
+        },
+        {
+            key: 'wood',
+            nameKey: 'materialCombo.pal.groupWood',
+            nameFb: '木質色',
+            colors: [
+                { name: '胡桃木', name_en: 'Walnut', hex: '#5C4033' },
+                { name: '深核桃', name_en: 'Dark Walnut', hex: '#4A3728' },
+                { name: '烏木', name_en: 'Ebony', hex: '#2C1810' },
+                { name: '紅木', name_en: 'Mahogany', hex: '#6B2D2D' },
+                { name: '櫻桃木', name_en: 'Cherry', hex: '#A0522D' },
+                { name: '柚木', name_en: 'Teak', hex: '#B8860B' },
+                { name: '橡木', name_en: 'Oak', hex: '#C4A574' },
+                { name: '淺金橡木', name_en: 'Light Oak', hex: '#C9AE7C' },
+                { name: '楓木', name_en: 'Maple', hex: '#E8D5B7' },
+                { name: '白蠟木', name_en: 'Ash', hex: '#D9CBB5' },
+                { name: '竹色', name_en: 'Bamboo', hex: '#D4C4A8' },
+                { name: '松木', name_en: 'Pine', hex: '#DEB887' },
+                { name: '沙色木', name_en: 'Sand Wood', hex: '#D2B48C' },
+                { name: '米白木底', name_en: 'Off-White Wood', hex: '#F3EDE3' }
+            ]
+        }
+    ];
+
+    function isEnLang() {
+        var lang = (global.i18n && typeof global.i18n.getLang === 'function')
+            ? String(global.i18n.getLang() || '')
+            : '';
+        return /^en\b/i.test(lang);
+    }
+
     function swatchHtml(hex) {
         var h = esc(hex || '#CCCCCC');
         return '<span class="mdc-pal-swatch" style="background:' + h + '" title="' + h + '"></span><code class="small">' + h + '</code>';
+    }
+
+    function slotActionBtns(hex) {
+        var h = esc(normHex(hex) || '');
+        if (!h) return '';
+        return '<div class="mdc-pal-cell-actions">' +
+            '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="main" data-hex="' + h + '">' +
+            esc(pt('materialCombo.pal.toMain', '主色')) + '</button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="accent" data-hex="' + h + '">' +
+            esc(pt('materialCombo.pal.toAccent', '配色')) + '</button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="third" data-hex="' + h + '">' +
+            esc(pt('materialCombo.pal.toThird', '輔色')) + '</button>' +
+            '</div>';
+    }
+
+    function colorCellHtml(hex) {
+        var n = normHex(hex);
+        if (!n) return '<span class="text-muted small">—</span>';
+        return swatchHtml(n) + slotActionBtns(n);
     }
 
     function ratioLabel(it) {
@@ -56,6 +129,7 @@
         var getHeaders = opts.getHeaders;
         var applyPalette = opts.applyPalette || null;
         var applyHex = opts.applyHex || null;
+        var applySlotHex = opts.applySlotHex || null;
         var getCurrentPalette = opts.getCurrentPalette || opts.getCurrentHex;
         var getFormColorCount = opts.getColorCount || null;
         var onStatus = opts.onStatus || function () {};
@@ -77,7 +151,8 @@
             mineItems: [],
             activeTypeKey: null,
             loadedPlatform: false,
-            loadedMine: false
+            loadedMine: false,
+            slotGroupKey: 'metal'
         };
 
         var dragId = null;
@@ -89,6 +164,9 @@
         var tableBody = document.getElementById('mdcPalTableBody');
         var emptyEl = document.getElementById('mdcPalEmpty');
         var mineToolbar = document.getElementById('mdcPalMineToolbar');
+        var slotPanel = document.getElementById('mdcPalSlotPanel');
+        var slotGroupTabs = document.getElementById('mdcPalSlotGroupTabs');
+        var slotChips = document.getElementById('mdcPalSlotChips');
         var theadRow = modalEl.querySelector('thead tr');
 
         function applyItem(it) {
@@ -118,6 +196,69 @@
             }
         }
 
+        function applyToSlot(slot, hex, label) {
+            var h = normHex(hex);
+            if (!h) return;
+            var s = slot === 'accent' ? 'accent' : (slot === 'third' ? 'third' : 'main');
+            if (typeof applySlotHex === 'function') {
+                applySlotHex(s, h);
+            } else if (typeof applyPalette === 'function' && s === 'main') {
+                var cur = typeof getCurrentPalette === 'function' ? getCurrentPalette() : null;
+                applyPalette({
+                    primary_hex: h,
+                    accent_hex: (cur && (cur.accent || cur.accent_hex)) || h,
+                    tertiary_hex: cur && (cur.tertiary || cur.tertiary_hex),
+                    color_count: (cur && cur.color_count) || 2,
+                    ratio_percents: cur && cur.ratio_percents,
+                    ratio_preset: cur && cur.ratio_preset
+                });
+            }
+            var slotLabel = s === 'accent'
+                ? pt('materialCombo.pal.toAccent', '配色')
+                : (s === 'third' ? pt('materialCombo.pal.toThird', '輔色') : pt('materialCombo.pal.toMain', '主色'));
+            onStatus(pt('materialCombo.pal.slotApplied', '已將「{name}」放入{slot}（{hex}）', {
+                name: label || h,
+                slot: slotLabel,
+                hex: h
+            }), true);
+        }
+
+        function renderSlotPanel() {
+            if (!slotPanel || !slotGroupTabs || !slotChips) return;
+            if (state.scope !== 'platform') {
+                slotPanel.classList.add('d-none');
+                return;
+            }
+            slotPanel.classList.remove('d-none');
+            if (!BUILTIN_SLOT_GROUPS.some(function (g) { return g.key === state.slotGroupKey; })) {
+                state.slotGroupKey = BUILTIN_SLOT_GROUPS[0].key;
+            }
+            var en = isEnLang();
+            slotGroupTabs.innerHTML = BUILTIN_SLOT_GROUPS.map(function (g) {
+                var active = g.key === state.slotGroupKey ? ' active' : '';
+                return '<li class="nav-item" role="presentation">' +
+                    '<button type="button" class="nav-link' + active + '" data-slot-group="' + esc(g.key) + '">' +
+                    esc(pt(g.nameKey, g.nameFb)) + '</button></li>';
+            }).join('');
+            var group = BUILTIN_SLOT_GROUPS.find(function (g) { return g.key === state.slotGroupKey; }) || BUILTIN_SLOT_GROUPS[0];
+            slotChips.innerHTML = (group.colors || []).map(function (c) {
+                var h = normHex(c.hex);
+                if (!h) return '';
+                var label = en && c.name_en ? c.name_en : c.name;
+                return '<div class="mdc-pal-slot-chip" data-hex="' + esc(h) + '">' +
+                    '<span class="mdc-pal-swatch" style="background:' + esc(h) + '" title="' + esc(h) + '"></span>' +
+                    '<div class="mdc-pal-slot-name">' + esc(label) + '<br><code class="small">' + esc(h) + '</code></div>' +
+                    '<div class="mdc-pal-slot-actions">' +
+                    '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="main" data-hex="' + esc(h) + '" data-name="' + esc(label) + '">' +
+                    esc(pt('materialCombo.pal.toMain', '主色')) + '</button>' +
+                    '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="accent" data-hex="' + esc(h) + '" data-name="' + esc(label) + '">' +
+                    esc(pt('materialCombo.pal.toAccent', '配色')) + '</button>' +
+                    '<button type="button" class="btn btn-outline-secondary btn-pal-slot" data-slot="third" data-hex="' + esc(h) + '" data-name="' + esc(label) + '">' +
+                    esc(pt('materialCombo.pal.toThird', '輔色')) + '</button>' +
+                    '</div></div>';
+            }).join('');
+        }
+
         function syncCountTabsUi() {
             if (!countTabs) return;
             countTabs.querySelectorAll('[data-pal-count]').forEach(function (btn) {
@@ -132,6 +273,7 @@
             state.activeTypeKey = null;
             renderTypeTabs();
             renderTable();
+            renderSlotPanel();
         }
 
         function setScope(scope) {
@@ -148,6 +290,7 @@
             state.activeTypeKey = null;
             renderTypeTabs();
             renderTable();
+            renderSlotPanel();
         }
 
         function itemsMatchingColorCount(list) {
@@ -282,7 +425,7 @@
                         ' <button type="button" class="btn btn-sm btn-outline-danger btn-pal-del" data-id="' + esc(it.id) + '">' + esc(pt('materialCombo.pal.del', '刪')) + '</button>';
                 }
                 var tertiaryCell = showTertiary
-                    ? ('<td>' + (it.tertiary_hex ? swatchHtml(it.tertiary_hex) : '<span class="text-muted small">—</span>') + '</td>')
+                    ? ('<td>' + colorCellHtml(it.tertiary_hex) + '</td>')
                     : '';
                 var note = (it.note && String(it.note).trim()) || '';
                 var dragCell = showMineActions
@@ -294,8 +437,8 @@
                     dragCell +
                     '<td>' + esc(it.name || '') + '</td>' +
                     '<td class="small text-muted" style="max-width:10rem">' + (note ? esc(note) : '—') + '</td>' +
-                    '<td>' + swatchHtml(it.primary_hex) + '</td>' +
-                    '<td>' + swatchHtml(it.accent_hex) + '</td>' +
+                    '<td>' + colorCellHtml(it.primary_hex) + '</td>' +
+                    '<td>' + colorCellHtml(it.accent_hex) + '</td>' +
                     tertiaryCell +
                     '<td class="small text-nowrap">' + esc(ratioLabel(it)) + '</td>' +
                     '<td class="text-nowrap">' + actions + '</td>' +
@@ -426,6 +569,26 @@
                 renderTable();
             });
         }
+        if (slotGroupTabs) {
+            slotGroupTabs.addEventListener('click', function (e) {
+                var btn = e.target.closest('[data-slot-group]');
+                if (!btn) return;
+                state.slotGroupKey = btn.getAttribute('data-slot-group') || 'metal';
+                renderSlotPanel();
+            });
+        }
+        if (slotChips) {
+            slotChips.addEventListener('click', function (e) {
+                var slotBtn = e.target.closest('.btn-pal-slot');
+                if (!slotBtn) return;
+                e.preventDefault();
+                applyToSlot(
+                    slotBtn.getAttribute('data-slot'),
+                    slotBtn.getAttribute('data-hex'),
+                    slotBtn.getAttribute('data-name') || slotBtn.getAttribute('data-hex')
+                );
+            });
+        }
         if (tableBody) {
             tableBody.addEventListener('dragstart', function (e) {
                 if (state.scope !== 'mine' || sortSaving) return;
@@ -476,6 +639,16 @@
             });
 
             tableBody.addEventListener('click', async function (e) {
+                var slotBtn = e.target.closest('.btn-pal-slot');
+                if (slotBtn) {
+                    e.preventDefault();
+                    applyToSlot(
+                        slotBtn.getAttribute('data-slot'),
+                        slotBtn.getAttribute('data-hex'),
+                        slotBtn.getAttribute('data-name') || slotBtn.getAttribute('data-hex')
+                    );
+                    return;
+                }
                 var applyBtn = e.target.closest('.btn-pal-apply');
                 var editBtn = e.target.closest('.btn-pal-edit');
                 var delBtn = e.target.closest('.btn-pal-del');
