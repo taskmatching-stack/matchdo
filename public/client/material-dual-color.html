@@ -269,16 +269,16 @@
                     <p class="small text-muted mb-3" id="mdc-print-one-hint" data-i18n="materialCombo.printOneZoneHint">印花只能擇一區使用。</p>
                     <div class="row g-3">
                         <div class="col-md-6" id="mdc-main-mat-col">
-                            <label class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
-                                <span data-i18n="materialCombo.mainMaterialLabel">主色區材質</span>
+                            <div class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
+                                <label class="mb-0" for="mdc-main-material" data-i18n="materialCombo.mainMaterialLabel">主色區材質</label>
                                 <select class="form-select form-select-sm d-none mdc-preset-select" id="mdc-main-mat-preset-select" data-i18n-aria-label="materialCombo.presetSelectMaterial" aria-label="選常用材質"><option value="" data-i18n="materialCombo.presetSelectMaterial">選常用材質</option></select>
                                 <button type="button" class="btn btn-sm d-none mdc-field-preset-save" data-preset-kind="material" data-preset-target="mdc-main-material" data-i18n-title="materialCombo.presetSaveMaterial" data-i18n-aria-label="materialCombo.presetSaveMaterial" title="存常用" aria-label="存常用"><i class="bi bi-bookmark-plus"></i></button>
                                 <div class="dropdown d-none mdc-preset-manage" id="mdc-mat-preset-manage">
                                     <button type="button" class="btn btn-sm mdc-preset-del-btn" data-bs-toggle="dropdown" data-bs-auto-close="true" data-i18n-title="materialCombo.presetDeleteMaterial" data-i18n-aria-label="materialCombo.presetDeleteMaterial" title="刪除常用材質" aria-label="刪除常用材質"><i class="bi bi-trash"></i></button>
                                     <ul class="dropdown-menu dropdown-menu-sm py-1" id="mdc-mat-preset-del-menu" style="min-width:9rem;max-width:14rem"></ul>
                                 </div>
-                            </label>
-                            <input type="text" class="form-control form-control-sm" id="mdc-main-material" data-i18n-placeholder="materialCombo.mainMaterialPh" placeholder="例：編織布" maxlength="64">
+                            </div>
+                            <input type="text" class="form-control form-control-sm" id="mdc-main-material" lang="zh-Hant" data-i18n-placeholder="materialCombo.mainMaterialPh" placeholder="例：編織布" maxlength="64" autocomplete="off">
                             <div class="d-flex flex-wrap gap-2 mt-2">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="mdc-main-pick-print"><i class="bi bi-flower1 me-1"></i><span data-i18n="materialCombo.mainPrintBtn">主色區印花</span></button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="mdc-main-upload-print"><i class="bi bi-upload me-1"></i><span data-i18n="materialCombo.upload">上傳</span></button>
@@ -290,16 +290,16 @@
                             </div>
                         </div>
                         <div class="col-md-6" id="mdc-accent-mat-col">
-                            <label class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
-                                <span data-i18n="materialCombo.accentMaterialLabel">配色區材質</span>
+                            <div class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
+                                <label class="mb-0" for="mdc-accent-material" data-i18n="materialCombo.accentMaterialLabel">配色區材質</label>
                                 <select class="form-select form-select-sm d-none mdc-preset-select" id="mdc-accent-mat-preset-select" data-i18n-aria-label="materialCombo.presetSelectMaterial" aria-label="選常用材質"><option value="" data-i18n="materialCombo.presetSelectMaterial">選常用材質</option></select>
                                 <button type="button" class="btn btn-sm d-none mdc-field-preset-save" data-preset-kind="material" data-preset-target="mdc-accent-material" data-i18n-title="materialCombo.presetSaveMaterial" data-i18n-aria-label="materialCombo.presetSaveMaterial" title="存常用" aria-label="存常用"><i class="bi bi-bookmark-plus"></i></button>
                                 <div class="dropdown d-none mdc-preset-manage" id="mdc-accent-mat-preset-manage">
                                     <button type="button" class="btn btn-sm mdc-preset-del-btn" data-bs-toggle="dropdown" data-bs-auto-close="true" data-i18n-title="materialCombo.presetDeleteMaterial" data-i18n-aria-label="materialCombo.presetDeleteMaterial" title="刪除常用材質" aria-label="刪除常用材質"><i class="bi bi-trash"></i></button>
                                     <ul class="dropdown-menu dropdown-menu-sm py-1" id="mdc-accent-mat-preset-del-menu" style="min-width:9rem;max-width:14rem"></ul>
                                 </div>
-                            </label>
-                            <input type="text" class="form-control form-control-sm" id="mdc-accent-material" data-i18n-placeholder="materialCombo.accentMaterialPh" placeholder="例：粒面皮革" maxlength="64">
+                            </div>
+                            <input type="text" class="form-control form-control-sm" id="mdc-accent-material" lang="zh-Hant" data-i18n-placeholder="materialCombo.accentMaterialPh" placeholder="例：粒面皮革" maxlength="64" autocomplete="off">
                             <div class="mdc-link-row mt-1" id="mdc-accent-link-row">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="mdc-link-accent-btn"><span data-i18n="materialCombo.linkAccentToMain">與主色相同材質</span></button>
                                 <button type="button" class="btn btn-sm btn-link text-muted px-1 d-none" id="mdc-unlink-accent-btn"><span data-i18n="materialCombo.unlinkMaterial">改回獨立材質</span></button>
@@ -315,16 +315,16 @@
                             </div>
                         </div>
                         <div class="col-md-6 d-none" id="mdc-third-mat-col">
-                            <label class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
-                                <span data-i18n="materialCombo.thirdMaterialLabel">輔色區材質</span>
+                            <div class="form-label small mb-1 d-flex flex-wrap align-items-center gap-2">
+                                <label class="mb-0" for="mdc-third-material" data-i18n="materialCombo.thirdMaterialLabel">輔色區材質</label>
                                 <select class="form-select form-select-sm d-none mdc-preset-select" id="mdc-third-mat-preset-select" data-i18n-aria-label="materialCombo.presetSelectMaterial" aria-label="選常用材質"><option value="" data-i18n="materialCombo.presetSelectMaterial">選常用材質</option></select>
                                 <button type="button" class="btn btn-sm d-none mdc-field-preset-save" data-preset-kind="material" data-preset-target="mdc-third-material" data-i18n-title="materialCombo.presetSaveMaterial" data-i18n-aria-label="materialCombo.presetSaveMaterial" title="存常用" aria-label="存常用"><i class="bi bi-bookmark-plus"></i></button>
                                 <div class="dropdown d-none mdc-preset-manage" id="mdc-third-mat-preset-manage">
                                     <button type="button" class="btn btn-sm mdc-preset-del-btn" data-bs-toggle="dropdown" data-bs-auto-close="true" data-i18n-title="materialCombo.presetDeleteMaterial" data-i18n-aria-label="materialCombo.presetDeleteMaterial" title="刪除常用材質" aria-label="刪除常用材質"><i class="bi bi-trash"></i></button>
                                     <ul class="dropdown-menu dropdown-menu-sm py-1" id="mdc-third-mat-preset-del-menu" style="min-width:9rem;max-width:14rem"></ul>
                                 </div>
-                            </label>
-                            <input type="text" class="form-control form-control-sm" id="mdc-third-material" data-i18n-placeholder="materialCombo.thirdMaterialPh" placeholder="例：麂皮" maxlength="64">
+                            </div>
+                            <input type="text" class="form-control form-control-sm" id="mdc-third-material" lang="zh-Hant" data-i18n-placeholder="materialCombo.thirdMaterialPh" placeholder="例：麂皮" maxlength="64" autocomplete="off">
                             <div class="mdc-link-row mt-1" id="mdc-third-link-row">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="mdc-link-third-btn"><span data-i18n="materialCombo.linkThirdToAccent">與上一區相同材質</span></button>
                                 <button type="button" class="btn btn-sm btn-link text-muted px-1 d-none" id="mdc-unlink-third-btn"><span data-i18n="materialCombo.unlinkMaterial">改回獨立材質</span></button>
@@ -975,12 +975,31 @@
             }
         }
 
+        /** 連動區讀主色／上一區實際值（打字中不即時寫入連動欄，避免打斷 IME） */
+        function resolvedMaterialText(zone) {
+            if (zone === 'main') return (mainMaterial.value || '').trim();
+            if (zone === 'accent') {
+                if (isMixedMode() || isZoneLinked('accent')) return (mainMaterial.value || '').trim();
+                return (accentMaterial.value || '').trim();
+            }
+            if (zone === 'third') {
+                if (isMixedMode()) return (mainMaterial.value || '').trim();
+                if (isZoneLinked('third')) {
+                    return isZoneLinked('accent')
+                        ? (mainMaterial.value || '').trim()
+                        : (accentMaterial.value || '').trim();
+                }
+                return thirdMaterial ? String(thirdMaterial.value || '').trim() : '';
+            }
+            return '';
+        }
+
         function updateGenerateEnabled() {
             var tri = getColorCount() === 3;
             var mixed = isMixedMode();
-            var mainOk = !!(mainMaterial.value || '').trim() || (!mixed && zoneHasPattern('main'));
-            var accentOk = mixed || !!(accentMaterial.value || '').trim() || zoneHasPattern('accent');
-            var thirdOk = !tri || mixed || !!(thirdMaterial && String(thirdMaterial.value || '').trim()) || zoneHasPattern('third');
+            var mainOk = !!resolvedMaterialText('main') || (!mixed && zoneHasPattern('main'));
+            var accentOk = mixed || !!resolvedMaterialText('accent') || zoneHasPattern('accent');
+            var thirdOk = !tri || mixed || !!resolvedMaterialText('third') || zoneHasPattern('third');
             var hexOk = !!(Compose.normalizeHex(mainHex.value) && Compose.normalizeHex(accentHex.value));
             if (tri) hexOk = hexOk && !!Compose.normalizeHex(thirdHex.value);
             var ratioOk;
@@ -1420,9 +1439,10 @@
         generateBtn.addEventListener('click', async function () {
             var tri = getColorCount() === 3;
             var mixed = isMixedMode();
-            var main = (mainMaterial.value || '').trim();
-            var accent = mixed ? main : (accentMaterial.value || '').trim();
-            var third = mixed ? main : (thirdMaterial ? String(thirdMaterial.value || '').trim() : '');
+            syncLinkedMaterialFields();
+            var main = resolvedMaterialText('main');
+            var accent = resolvedMaterialText('accent');
+            var third = resolvedMaterialText('third');
             var mainOk = main || (!mixed && zoneHasPattern('main'));
             var accentOk = mixed || accent || zoneHasPattern('accent');
             var thirdOk = !tri || mixed || third || zoneHasPattern('third');
@@ -1548,23 +1568,28 @@
             }
         });
 
-        function onMaterialFieldInput(ev) {
-            /* 組字中勿同步連動欄（寫 value／readOnly 會取消 IME，導致無法切中文輸入） */
-            if (ev && (ev.isComposing || ev.inputType === 'insertCompositionText')) {
-                updateGenerateEnabled();
-                return;
-            }
-            syncLinkedMaterialFields();
-            updateGenerateEnabled();
-        }
+        /* 打字／組字過程完全不要寫其他欄（含 compositionend）：一寫連動欄 Windows IME 常被鎖回英文。只在 blur／連動按鈕／送出前同步 */
         [mainMaterial, accentMaterial, thirdMaterial].forEach(function (el) {
             if (!el) return;
-            el.addEventListener('input', onMaterialFieldInput);
-            el.addEventListener('compositionend', function () {
+            el.addEventListener('input', function () { updateGenerateEnabled(); });
+            el.addEventListener('blur', function () {
                 syncLinkedMaterialFields();
                 updateGenerateEnabled();
             });
         });
+        /* readOnly 連動欄一聚焦 Windows 常把 IME 鎖成英文 → 導回可編輯來源欄 */
+        if (accentMaterial) {
+            accentMaterial.addEventListener('focus', function () {
+                if (isZoneLinked('accent') && mainMaterial) mainMaterial.focus();
+            });
+        }
+        if (thirdMaterial) {
+            thirdMaterial.addEventListener('focus', function () {
+                if (!isZoneLinked('third')) return;
+                var src = isZoneLinked('accent') ? mainMaterial : accentMaterial;
+                if (src) src.focus();
+            });
+        }
         document.querySelectorAll('input[name="mdc-print-kind"]').forEach(function (el) {
             el.addEventListener('change', function () { syncPrintKindVisibility(); });
         });
@@ -1703,8 +1728,9 @@
                 try {
                     await loadScriptOnce('/js/material-dual-color-import.js?v=20260805b');
                     if (!window.MatchdoDualColorImport) throw new Error(t('materialCombo.addPendingFail', '加入待傳失敗'));
-                    var main = (mainMaterial.value || '').trim();
-                    var accent = (accentMaterial.value || '').trim();
+                    syncLinkedMaterialFields();
+                    var main = resolvedMaterialText('main');
+                    var accent = resolvedMaterialText('accent');
                     var fluxFile = await MatchdoDualColorImport.fluxFileFromApiResponse(lastFluxResponse, 'material-combination-flux.jpg');
                     var blob = await ensureSwatchBlob();
                     var swatchFile = blob ? new File([blob], 'material-combination-swatch.png', { type: blob.type || 'image/png' }) : null;
