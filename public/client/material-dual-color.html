@@ -51,6 +51,19 @@
         }
         .mdc-step-card { border-radius: 12px; border: 1px solid rgba(88, 100, 112, 0.14); }
         .mdc-color-row input[type="color"] { width: 3rem; height: 2.25rem; padding: 0.15rem; cursor: pointer; }
+        .mdc-color-row .mdc-color-swatch-btn {
+            width: 3rem; height: 2.25rem; padding: 0.15rem; cursor: pointer;
+            border: 1px solid #767676; border-radius: 0.25rem; box-sizing: border-box;
+            flex: 0 0 auto; background-clip: content-box;
+        }
+        .mdc-color-pop {
+            position: fixed; z-index: 1080; width: 200px;
+            background: #fff; border: 1px solid rgba(88, 100, 112, 0.28);
+            border-radius: 8px; padding: 0.5rem;
+            box-shadow: 0 8px 24px rgba(20, 30, 40, 0.18);
+        }
+        .mdc-color-pop canvas { display: block; width: 100%; height: 120px; cursor: crosshair; border-radius: 4px; }
+        .mdc-color-pop .mdc-color-pop-hue { width: 100%; margin-top: 0.4rem; }
         .mdc-pattern-preview {
             margin-top: 0.5rem; max-width: 120px;
         }
@@ -466,7 +479,7 @@
     <script src="/js/backup-generate-confirm.js?v=20260903"></script>
     <script>
     (function () {
-        window.__MATCHDO_DUAL_COLOR_BUILD = 'native-color-restore-20261216';
+        window.__MATCHDO_DUAL_COLOR_BUILD = 'win-spectrum-no-eyedropper-20261216';
         function t(key, fb) {
             var v = (window.i18n && window.i18n.t) ? window.i18n.t(key) : key;
             return (v && v !== key) ? v : (fb != null ? fb : key);
@@ -1258,14 +1271,205 @@
             return swatchBlob;
         }
 
+        var colorSwatchPainters = [];
         function refreshSwatch() {
+            colorSwatchPainters.forEach(function (fn) {
+                try { fn(); } catch (e) {}
+            });
             paintSwatchPreview();
+        }
+
+        // Windows Chromium: native color eyedropper locks IME for the whole tab
+        // (WICG eyedropper-api#32). Users must not be told to switch tabs — avoid
+        // the eyedropper entirely and use a spectrum popover instead.
+        function hexToHsv(hex) {
+            var n = Compose.normalizeHex(hex) || '#000000';
+            var r = parseInt(n.slice(1, 3), 16) / 255;
+            var g = parseInt(n.slice(3, 5), 16) / 255;
+            var b = parseInt(n.slice(5, 7), 16) / 255;
+            var max = Math.max(r, g, b);
+            var min = Math.min(r, g, b);
+            var d = max - min;
+            var h = 0;
+            if (d) {
+                if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+                else if (max === g) h = ((b - r) / d + 2) * 60;
+                else h = ((r - g) / d + 4) * 60;
+            }
+            return { h: h, s: max ? d / max : 0, v: max };
+        }
+
+        function hsvToHex(h, s, v) {
+            h = ((h % 360) + 360) % 360;
+            var c = v * s;
+            var x = c * (1 - Math.abs((h / 60) % 2 - 1));
+            var m = v - c;
+            var r = 0;
+            var g = 0;
+            var b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            function ch(n) {
+                return Math.round((n + m) * 255).toString(16).padStart(2, '0');
+            }
+            return ('#' + ch(r) + ch(g) + ch(b)).toUpperCase();
+        }
+
+        var mdcColorPop = null;
+        var mdcColorPopCtx = null;
+        var mdcColorPopState = null;
+
+        function closeMdcColorPop() {
+            if (!mdcColorPop) return;
+            mdcColorPop.classList.add('d-none');
+            mdcColorPopState = null;
+        }
+
+        function ensureMdcColorPop() {
+            if (mdcColorPop) return mdcColorPop;
+            mdcColorPop = document.createElement('div');
+            mdcColorPop.className = 'mdc-color-pop d-none';
+            mdcColorPop.setAttribute('role', 'dialog');
+            mdcColorPop.innerHTML = '<canvas width="184" height="120" aria-hidden="true"></canvas>'
+                + '<input type="range" class="mdc-color-pop-hue" min="0" max="360" step="1" aria-label="Hue">';
+            document.body.appendChild(mdcColorPop);
+            var canvas = mdcColorPop.querySelector('canvas');
+            var hue = mdcColorPop.querySelector('.mdc-color-pop-hue');
+            mdcColorPopCtx = canvas.getContext('2d');
+
+            function paintSv() {
+                if (!mdcColorPopState || !mdcColorPopCtx) return;
+                var w = canvas.width;
+                var h = canvas.height;
+                var img = mdcColorPopCtx.createImageData(w, h);
+                var i = 0;
+                for (var y = 0; y < h; y++) {
+                    var v = 1 - y / (h - 1);
+                    for (var x = 0; x < w; x++) {
+                        var s = x / (w - 1);
+                        var hex = hsvToHex(mdcColorPopState.h, s, v);
+                        img.data[i++] = parseInt(hex.slice(1, 3), 16);
+                        img.data[i++] = parseInt(hex.slice(3, 5), 16);
+                        img.data[i++] = parseInt(hex.slice(5, 7), 16);
+                        img.data[i++] = 255;
+                    }
+                }
+                mdcColorPopCtx.putImageData(img, 0, 0);
+            }
+
+            function applyHex(hex, fromHueSlider) {
+                if (!mdcColorPopState) return;
+                var norm = Compose.normalizeHex(hex);
+                if (!norm) return;
+                mdcColorPopState.picker.value = norm;
+                mdcColorPopState.picker.dispatchEvent(new Event('input', { bubbles: true }));
+                if (!fromHueSlider) {
+                    var hsv = hexToHsv(norm);
+                    mdcColorPopState.h = hsv.h;
+                    mdcColorPopState.s = hsv.s;
+                    mdcColorPopState.v = hsv.v;
+                    hue.value = String(Math.round(hsv.h));
+                }
+                paintSv();
+            }
+
+            function pickFromEvent(ev) {
+                if (!mdcColorPopState) return;
+                var rect = canvas.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                var x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+                var y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+                mdcColorPopState.s = x;
+                mdcColorPopState.v = 1 - y;
+                applyHex(hsvToHex(mdcColorPopState.h, mdcColorPopState.s, mdcColorPopState.v), true);
+            }
+
+            var dragging = false;
+            canvas.addEventListener('pointerdown', function (ev) {
+                dragging = true;
+                try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+                pickFromEvent(ev);
+            });
+            canvas.addEventListener('pointermove', function (ev) {
+                if (dragging) pickFromEvent(ev);
+            });
+            canvas.addEventListener('pointerup', function () { dragging = false; });
+            canvas.addEventListener('pointercancel', function () { dragging = false; });
+            hue.addEventListener('input', function () {
+                if (!mdcColorPopState) return;
+                mdcColorPopState.h = Number(hue.value) || 0;
+                applyHex(hsvToHex(mdcColorPopState.h, mdcColorPopState.s, mdcColorPopState.v), true);
+            });
+            document.addEventListener('pointerdown', function (ev) {
+                if (!mdcColorPop || mdcColorPop.classList.contains('d-none')) return;
+                if (mdcColorPop.contains(ev.target)) return;
+                if (mdcColorPopState && mdcColorPopState.anchor && mdcColorPopState.anchor.contains(ev.target)) return;
+                closeMdcColorPop();
+            });
+            document.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Escape') closeMdcColorPop();
+            });
+            mdcColorPop._paintSv = paintSv;
+            mdcColorPop._hue = hue;
+            return mdcColorPop;
+        }
+
+        function openMdcColorPop(anchor, picker) {
+            var pop = ensureMdcColorPop();
+            var hsv = hexToHsv(picker.value);
+            mdcColorPopState = {
+                anchor: anchor,
+                picker: picker,
+                h: hsv.h,
+                s: hsv.s,
+                v: hsv.v
+            };
+            pop._hue.value = String(Math.round(hsv.h));
+            pop._paintSv();
+            pop.classList.remove('d-none');
+            var rect = anchor.getBoundingClientRect();
+            var top = rect.bottom + 6;
+            var left = rect.left;
+            if (left + 208 > window.innerWidth) left = Math.max(8, window.innerWidth - 208);
+            if (top + 180 > window.innerHeight) top = Math.max(8, rect.top - 180);
+            pop.style.left = Math.round(left) + 'px';
+            pop.style.top = Math.round(top) + 'px';
         }
 
         function bindColorSync(picker, hexInput) {
             picker.addEventListener('input', function () { syncHexFromPicker(picker, hexInput); refreshSwatch(); });
             hexInput.addEventListener('change', function () { if (syncPickerFromHex(picker, hexInput)) refreshSwatch(); });
             hexInput.addEventListener('blur', function () { if (syncPickerFromHex(picker, hexInput)) refreshSwatch(); });
+
+            // Non-Windows: keep native color input (eyedropper IME bug is Windows-only).
+            if (!/Windows/i.test(navigator.userAgent || '') || !picker || !picker.parentNode) return;
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mdc-color-swatch-btn';
+            ['aria-label', 'data-i18n-aria-label'].forEach(function (name) {
+                if (picker.hasAttribute(name)) btn.setAttribute(name, picker.getAttribute(name));
+            });
+            function paintBtn() {
+                btn.style.backgroundColor = picker.value || '#000000';
+            }
+            paintBtn();
+            colorSwatchPainters.push(paintBtn);
+            picker.hidden = true;
+            picker.parentNode.insertBefore(btn, picker);
+            btn.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                if (mdcColorPop && !mdcColorPop.classList.contains('d-none')
+                    && mdcColorPopState && mdcColorPopState.anchor === btn) {
+                    closeMdcColorPop();
+                    return;
+                }
+                openMdcColorPop(btn, picker);
+            });
         }
 
         function showMaterialPoints(n) {
