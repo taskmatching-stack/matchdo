@@ -8785,7 +8785,7 @@ function fluxReferenceKindRoleLine(kind, isEn, imageNum, protoImageNum, patternI
             if (protoImageNum != null) {
                 return 'Recolor the designed product exterior surfaces using material reference (image ' + n + '): keep the same surface opacity, thickness, side-edge treatment, and material class visible in prototype image ' + p + '; apply only the color and surface texture from image ' + n + ' to matching regions of the designed product including side edges. Do not introduce transparency, frosted acrylic, or a printed color layer unless the prototype or material reference clearly shows it.' + fluxMaterialDesignedProductGuard() + panelNote;
             }
-            return 'Apply color and surface texture from material reference (image ' + n + ') to matching exterior surfaces of the designed product in every panel.' + fluxMaterialDesignedProductGuard() + panelNote;
+            return 'Construct the product described in the user prompt so its exterior finishes follow material reference (image ' + n + '): apply color, surface texture, and material class from that image to matching exterior regions in every panel; if the swatch has horizontal bands, map larger bands to primary surfaces and smaller bands to secondary structure/frame/supports. Do not invent a conflicting default finish.' + fluxMaterialDesignedProductGuard() + panelNote;
         }
         if (k === 'part') {
             if (protoImageNum != null) {
@@ -8816,7 +8816,7 @@ function fluxReferenceKindRoleLine(kind, isEn, imageNum, protoImageNum, patternI
         if (protoImageNum != null) {
             return '材料換色：僅取自 image ' + n + ' 的色彩與質感；本體不透明／厚度／側邊／材質類以原型 image ' + p + ' 可見者為準，勿自行改成透明或磨砂。' + panelNote;
         }
-        return '材料 image ' + n + ' 的色彩與質感套用在四格同一主產品本體對應區域。' + panelNote;
+        return '依使用者描述建構產品，外表面完成面須遵循材料 image ' + n + '：色彩／質感／材質類套用在四格同一主產品對應區域；若色卡有水平分帶，大帶→主表面、小帶→次要結構／框架／支撐，勿另發明衝突預設材質。' + panelNote;
     }
     if (k === 'part') {
         if (protoImageNum != null) {
@@ -8931,6 +8931,58 @@ function buildFluxReferenceApplySummary(sources, lang) {
 }
 
 /**
+ * 設計頁材料欄：參考來源若帶 material_combo（材料組合工具產出），轉成英文分帶事實句。
+ * 只用使用者已選 hex／材質字串與比例；依色帶相對面積對應產品區，不做品類硬編碼（不寫桌面／桌腳等）。
+ */
+function buildFluxMaterialComboFactsLine(comboRaw, imageNum) {
+    if (!comboRaw || typeof comboRaw !== 'object') return '';
+    const n = imageNum != null ? imageNum : 1;
+    const mainHex = normalizeMaterialComboHex(comboRaw.main && comboRaw.main.hex);
+    const mainMat = String((comboRaw.main && comboRaw.main.material) || '').trim();
+    if (!mainHex && !mainMat) return '';
+    const accentHex = normalizeMaterialComboHex(comboRaw.accent && comboRaw.accent.hex);
+    const accentMat = String((comboRaw.accent && comboRaw.accent.material) || '').trim();
+    const thirdHex = normalizeMaterialComboHex(comboRaw.third && comboRaw.third.hex);
+    const thirdMat = String((comboRaw.third && comboRaw.third.material) || '').trim();
+    const colorCount = (comboRaw.color_count === 3 || (thirdHex || thirdMat)) ? 3 : 2;
+    const percents = normalizeMaterialComboRatioPercents(comboRaw.ratio_percents, colorCount);
+    const zonePhrase = function (hex, mat) {
+        const parts = [];
+        if (hex) parts.push(hex);
+        if (mat) parts.push(mat);
+        return parts.join(' ') || 'the shown finish';
+    };
+    const mapRule = ' Map each horizontal band onto corresponding exterior regions of the product described in the user prompt by relative area: larger band → primary facing surfaces; smaller band(s) → secondary structure, frame, and supports. Do not invent a conflicting default finish that overrides these zones.';
+    if (comboRaw.swatch_mode === 'mixed') {
+        const mixParts = [];
+        if (mainHex || mainMat) mixParts.push('main ' + zonePhrase(mainHex, mainMat) + (percents[0] != null ? ' ~' + percents[0] + '%' : ''));
+        if (accentHex || accentMat) mixParts.push('accent ' + zonePhrase(accentHex, accentMat) + (percents[1] != null ? ' ~' + percents[1] + '%' : ''));
+        if (colorCount === 3 && (thirdHex || thirdMat)) {
+            mixParts.push('third ' + zonePhrase(thirdHex, thirdMat) + (percents[2] != null ? ' ~' + percents[2] + '%' : ''));
+        }
+        return 'Material combo (image ' + n + '): full-surface interleaved mix on the designed product exterior — ' + mixParts.join('; ') + '. Do not keep separate hard color bands.' + mapRule;
+    }
+    const bands = [];
+    bands.push('upper ~' + percents[0] + '% = ' + zonePhrase(mainHex, mainMat) + ' → primary exterior surfaces');
+    if (colorCount === 3) {
+        bands.push('middle ~' + percents[1] + '% = ' + zonePhrase(accentHex, accentMat) + ' → mid-area exterior');
+        bands.push('lower ~' + percents[2] + '% = ' + zonePhrase(thirdHex, thirdMat) + ' → secondary structure / frame / supports');
+    } else {
+        bands.push('lower ~' + percents[1] + '% = ' + zonePhrase(accentHex, accentMat) + ' → secondary structure / frame / supports');
+    }
+    let boundaryNote = '';
+    const boundary = String(comboRaw.boundary || '').trim();
+    if (boundary) boundaryNote = ' Boundary between bands: ' + boundary + '.';
+    else if (Array.isArray(comboRaw.transitions)) {
+        const hard = comboRaw.transitions.find(function (t) { return t && t.mode === 'hard' && t.boundary; });
+        if (hard && hard.boundary) boundaryNote = ' Boundary between bands: ' + String(hard.boundary).trim() + '.';
+        const grad = comboRaw.transitions.find(function (t) { return t && t.mode === 'gradient'; });
+        if (grad && grad.span_pct != null) boundaryNote += ' Soft gradient transition ~' + grad.span_pct + '% of height.';
+    }
+    return 'Material combo (image ' + n + '): banded swatch — ' + bands.join('; ') + '.' + boundaryNote + mapRule;
+}
+
+/**
  * FLUX 多圖：image 編號 + 類型 + 用途角色 + 標題 + 備註（不含 AI 標籤／image_semantics_json）。
  * @see https://docs.bfl.ai/flux_2/flux2_image_editing
  */
@@ -8981,7 +9033,7 @@ function buildFluxReferenceFactsAppendix(orderedSources, lang) {
         if (hasProto && protoNumsForMat) {
             lines.push('Material tab: image ' + matNums + ' — color/texture on designed-product exterior surfaces only; opacity, thickness, and material class follow prototype image(s) ' + protoNumsForMat + '.');
         } else {
-            lines.push('Material tab: image ' + matNums + ' — apply color and texture from this reference to matching exterior surfaces of the designed product in every panel.');
+            lines.push('Material tab: image ' + matNums + ' — finish the product from the user prompt with color/texture/material class from this reference on matching exterior regions; banded swatches map by relative area (larger → primary surfaces; smaller → secondary structure/frame/supports); do not invent a conflicting default finish.');
         }
         lines.push('Material scope:' + fluxMaterialDesignedProductGuard());
     }
@@ -9015,6 +9067,10 @@ function buildFluxReferenceFactsAppendix(orderedSources, lang) {
         const applyMode = isPrintPattern ? normalizePatternApplyMode(s) : null;
         const roleLine = fluxReferenceKindRoleLine(kind, isEn, n, protoN, s.pattern_intent, applyMode);
         if (roleLine) lines.push('  ' + roleLine);
+        if (isMaterial && s.material_combo) {
+            const comboLine = buildFluxMaterialComboFactsLine(s.material_combo, n);
+            if (comboLine) lines.push('  ' + comboLine);
+        }
         if (isPrintPattern) {
             if (applyMode === 'remove_bg') {
                 lines.push('  Remove the background from image ' + n + ' and composite only the foreground subject/graphics onto the product surface, keeping the foreground artwork exactly as shown.');
