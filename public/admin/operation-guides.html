@@ -712,7 +712,8 @@
       '<input id="fSort" type="number" class="form-control form-control-sm" value="' + esc(f.sort_order) + '"></div>' +
       '<div class="col-md-3 d-flex align-items-end"><div class="form-check">' +
       '<input class="form-check-input" type="checkbox" id="fPub"' + (f.is_published ? ' checked' : '') + '>' +
-      '<label class="form-check-label" for="fPub">發佈</label></div></div></div>' +
+      '<label class="form-check-label" for="fPub">發佈資料夾</label></div></div></div>' +
+      '<p class="small text-muted mb-2">前台要看得到：資料夾與底下文章都要勾發佈。只發佈文章、資料夾仍是草稿 → 前台 404。</p>' +
       '<div class="d-flex gap-2">' +
       '<button type="button" class="btn btn-primary btn-sm" id="btnSaveFolder">儲存</button>' +
       '<button type="button" class="btn btn-outline-primary btn-sm" id="btnTranslateFolder">翻譯成英文</button>' +
@@ -773,7 +774,10 @@
       '<input id="pSort" type="number" class="form-control form-control-sm" value="' + esc(p.sort_order) + '"></div>' +
       '<div class="col-md-4 d-flex align-items-end"><div class="form-check">' +
       '<input class="form-check-input" type="checkbox" id="pPub"' + (p.is_published ? ' checked' : '') + '>' +
-      '<label class="form-check-label" for="pPub">發佈</label></div></div></div>' +
+      '<label class="form-check-label" for="pPub">發佈文章</label></div></div></div>' +
+      (folder.is_published
+        ? ''
+        : '<p class="small text-danger mb-2">此資料夾仍是草稿：即使勾發佈文章，前台仍會 404。請先到資料夾勾「發佈資料夾」並儲存。</p>') +
       '<label class="form-label small">摘要</label><textarea id="pSummary" class="form-control form-control-sm mb-2" rows="2">' + esc(p.summary || '') + '</textarea>' +
       '<label class="form-label small">摘要（英文）</label><textarea id="pSummaryEn" class="form-control form-control-sm mb-3" rows="2">' + esc(p.summary_en || '') + '</textarea>' +
       '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
@@ -822,17 +826,22 @@
     };
     document.getElementById('btnSavePage').onclick = async function () {
       try {
+        var wantPub = document.getElementById('pPub').checked;
         await api('PATCH', '/api/admin/help-guides/pages/' + p.id, {
           title: document.getElementById('pTitle').value,
           title_en: document.getElementById('pTitleEn').value,
           slug: document.getElementById('pSlug').value,
           sort_order: document.getElementById('pSort').value,
-          is_published: document.getElementById('pPub').checked,
+          is_published: wantPub,
           summary: document.getElementById('pSummary').value,
           summary_en: document.getElementById('pSummaryEn').value,
           blocks_json: collectBlocks()
         });
-        showMsg('已儲存');
+        if (wantPub && !folder.is_published) {
+          showMsg('文章已儲存，但資料夾仍是草稿：請先發佈資料夾，前台才會顯示', true);
+        } else {
+          showMsg('已儲存');
+        }
         await loadTree(true);
       } catch (e) { showMsg(e.message, true); }
     };

@@ -80,19 +80,19 @@ function registerHelpGuideRoutes(app, deps) {
         }
     });
 
-    app.get('/help/:folder', (req, res, next) => {
+    // Express 預設非 strict：'/help/:folder' 也會吃到 '/help/x/'，若只做
+    // 「補斜線 301」會自己導向自己，資料夾頁永遠進不去。合併處理。
+    app.get(['/help/:folder', '/help/:folder/'], async (req, res, next) => {
         if (/\./.test(String(req.params.folder || ''))) return next();
-        var slug = hg.sanitizeSlug(req.params.folder);
-        if (!slug) return res.redirect(302, '/help/');
-        var q = req.url.indexOf('?') >= 0 ? req.url.slice(req.url.indexOf('?')) : '';
-        res.redirect(301, '/help/' + slug + '/' + q);
-    });
-
-    app.get('/help/:folder/', async (req, res) => {
         const lang = page.resolveLang(req);
         try {
             const folderSlug = hg.sanitizeSlug(req.params.folder);
             if (!folderSlug) return res.redirect(302, '/help/');
+            var rawPath = String(req.originalUrl || req.url || '').split('?')[0];
+            if (!/\/$/.test(rawPath)) {
+                var q = req.url.indexOf('?') >= 0 ? req.url.slice(req.url.indexOf('?')) : '';
+                return res.redirect(301, '/help/' + folderSlug + '/' + q);
+            }
             const folder = await hg.getPublishedFolder(supabase, folderSlug);
             if (!folder) return sendMissingHtml(res, lang);
             const tree = await hg.listPublishedTree(supabase);
@@ -108,7 +108,7 @@ function registerHelpGuideRoutes(app, deps) {
             res.send(html);
         } catch (e) {
             if (hg.isMissingTableError(e)) return sendStaticFallback(res);
-            console.error('GET /help/:folder/:', e);
+            console.error('GET /help/:folder(/):', e);
             res.status(500).send(helpUi.t(lang, 'serverError'));
         }
     });
