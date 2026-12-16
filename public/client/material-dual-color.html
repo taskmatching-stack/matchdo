@@ -1971,6 +1971,7 @@
             window.i18n.ready.then(function () {
                 if (window.i18n.applyPage) window.i18n.applyPage();
                 syncModeUi();
+                renderTransitionsUi();
                 updateAddPendingBtnLabel();
                 refreshMaterialPresetI18n();
                 showMaterialPoints(pointsFlux);
