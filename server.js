@@ -4045,7 +4045,7 @@ async function handlePromoCameraPortraitBatchGenerate(req, res, ctx) {
     const clientChannel = normalizePromoClientChannel(body.client_channel);
     const promoShowOnHomepage = await resolveDesignShowOnHomepageFromRequest(
         currentUser.id,
-        Object.assign({}, body, { shoot_mode: 'portrait' })
+        Object.assign({}, body, { shoot_mode: 'portrait', portrait_render_mode: renderCtx.mode })
     );
 
     const pointsPerShot = await getPointsPromoCameraPortrait(currentUser.id, spaceResTier, renderCtx.mode);
@@ -4674,7 +4674,7 @@ async function handlePromoCameraPortraitGenerate(req, res, ctx) {
     const clientChannel = normalizePromoClientChannel(body.client_channel);
     const promoShowOnHomepage = await resolveDesignShowOnHomepageFromRequest(
         currentUser.id,
-        Object.assign({}, body, { shoot_mode: 'portrait' })
+        Object.assign({}, body, { shoot_mode: 'portrait', portrait_render_mode: renderCtx.mode })
     );
 
     const pointsToDeduct = await getPointsPromoCameraPortrait(currentUser.id, spaceResTier, renderCtx.mode);
@@ -25962,11 +25962,18 @@ app.patch('/api/promo-image/generations/:id', express.json(), async (req, res) =
         const { data: { user }, error: authError } = await supabase.auth.getUser(token);
         if (authError || !user) return res.status(401).json({ error: '未授權：token 無效' });
 
-        const { data: row, error: findErr } = await supabase
+        let { data: row, error: findErr } = await supabase
             .from('product_promo_generations')
-            .select('id, user_id')
+            .select('id, user_id, generation_meta_json')
             .eq('id', req.params.id)
             .maybeSingle();
+        if (findErr && isSupabaseMissingColumnError(findErr, 'generation_meta_json')) {
+            ({ data: row, error: findErr } = await supabase
+                .from('product_promo_generations')
+                .select('id, user_id')
+                .eq('id', req.params.id)
+                .maybeSingle());
+        }
         if (findErr) return res.status(500).json({ error: findErr.message });
         if (!row || row.user_id !== user.id) return res.status(404).json({ error: '找不到情境圖紀錄' });
 
@@ -25977,6 +25984,9 @@ app.patch('/api/promo-image/generations/:id', express.json(), async (req, res) =
             let showOn = hasShowBody ? !!req.body.show_on_homepage : false;
             if (hasShowQuery) {
                 showOn = req.query.show_on_homepage === 'true' || req.query.show_on_homepage === '1';
+            }
+            if (showOn && mediaWallQueries.isPromoPortraitExperimentRow(row)) {
+                return res.status(403).json({ error: '審核友善生成的圖不能公開到媒體牆' });
             }
             if (showOn === false) {
                 const canControl = await canControlDesignShowOnHomepage(user.id);
@@ -26832,6 +26842,8 @@ async function resolveDesignShowOnHomepageFromRequest(userId, body) {
     const renderMode = normalizePromoPortraitRenderMode(
         (body && (body.portrait_render_mode || body.render_mode)) || ''
     );
+    /* 審核友善：一律不上媒體牆，不接受 body 覆寫 */
+    if (shootMode === 'portrait' && renderMode === 'experiment') return false;
     /* 人像氛圍成品：預設不上牆；免費也不強制（草稿另外永遠 false） */
     if (shootMode === 'portrait' && renderMode === 'mood') {
         if (body && typeof body.show_on_homepage !== 'undefined') return !!body.show_on_homepage;

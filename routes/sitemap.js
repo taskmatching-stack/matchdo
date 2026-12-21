@@ -1,6 +1,7 @@
 'use strict';
 
 const manufacturerAudience = require('../lib/manufacturer-audience');
+const mediaWallQueries = require('../lib/media-wall-queries');
 
 /**
  * Sitemap 與 robots.txt（由 server.js 掛載，須在 express.static 之前）
@@ -332,7 +333,7 @@ function registerSitemapRoutes(app, deps) {
             let promoRows = [];
             let promoRes = await supabase
                 .from('product_promo_generations')
-                .select('id, created_at, semantics_generated_at')
+                .select('id, created_at, semantics_generated_at, generation_meta_json')
                 .eq('status', 'success')
                 .eq('show_on_homepage', true)
                 .is('soft_deleted_at', null)
@@ -342,7 +343,7 @@ function registerSitemapRoutes(app, deps) {
             if (promoRes.error && promoRes.error.code === '42703' && String(promoRes.error.message || '').includes('soft_deleted_at')) {
                 promoRes = await supabase
                     .from('product_promo_generations')
-                    .select('id, created_at, semantics_generated_at')
+                    .select('id, created_at, semantics_generated_at, generation_meta_json')
                     .eq('status', 'success')
                     .eq('show_on_homepage', true)
                     .not('result_image_url', 'is', null)
@@ -361,6 +362,7 @@ function registerSitemapRoutes(app, deps) {
             } else {
                 promoRows = promoRes.data || [];
             }
+            promoRows = promoRows.filter((r) => !mediaWallQueries.isPromoPortraitExperimentRow(r));
             for (const r of promoRows) {
                 const lastmod = (r.semantics_generated_at || r.created_at) ? new Date(r.semantics_generated_at || r.created_at).toISOString().slice(0, 10) : today;
                 urls.push('  <url><loc>' + escapeXml(base + '/inspiration/promo_scene/' + encodeURIComponent(r.id)) + '</loc><lastmod>' + lastmod + '</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>');
