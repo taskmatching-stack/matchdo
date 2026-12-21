@@ -158,6 +158,8 @@ const promoSceneI18n = require('./lib/promo-scene-i18n');
 const promoSpaceGemini = require('./lib/promo-space-gemini');
 const promoPortraitStyling = require('./lib/promo-portrait-styling');
 const xaiImagine = require('./lib/xai-imagine');
+const api18 = require('./lib/api18');
+const faceDetect = require('./lib/face-detect');
 const promoSpaceAppeal = require('./lib/promo-space-appeal');
 const pricingCampaigns = require('./lib/pricing-campaigns');
 const userPricingEntitlements = require('./lib/user-pricing-entitlements');
@@ -1225,7 +1227,8 @@ function buildPromoPortraitExperimentGrokSwapPrompt(promptText, stylingMode) {
 
 /** 審核友善第二階段：Grok 將人像融入 FLUX 空景（場景底圖在前、人像參考在後） */
 async function generatePromoPortraitExperimentGrokSwap(personRef, sceneRef, promptText, grokOpts) {
-    const apiKey = await getXaiApiKey();
+    const engine = await getPromoPortraitExperimentEngine();
+    const apiKey = engine === 'api18' ? await getApi18ApiKey() : await getXaiApiKey();
     if (!apiKey) {
         const err = new Error('情境圖服務暫未設定，請稍後再試');
         err.status = 503;
@@ -1252,21 +1255,32 @@ async function generatePromoPortraitExperimentGrokSwap(personRef, sceneRef, prom
         }),
         stylingMode
     );
-    const model = String(opts.grokModel || '').trim() || await getPromoPortraitExperimentGrokModel();
+    const model = engine === 'api18'
+        ? await getPromoPortraitExperimentApi18Model()
+        : (String(opts.grokModel || '').trim() || await getPromoPortraitExperimentGrokModel());
     const quality = opts.grokQuality || await getPromoPortraitExperimentGrokQuality();
     let extracted;
     try {
-        extracted = await runInGrokImagineQueue(function () {
-            return xaiImagine.editImageWithGrokImagine({
+        if (engine === 'api18') {
+            extracted = await api18.editImageWithApi18({
                 apiKey: apiKey,
                 model: model,
                 prompt: prompt,
-                images: [sceneRef, personRef],
-                aspectRatio: opts.aspectRatio || opts.aspect_ratio,
-                resolution: opts.tier || opts.space_resolution_tier,
-                quality: quality
+                images: [sceneRef, personRef]
             });
-        });
+        } else {
+            extracted = await runInGrokImagineQueue(function () {
+                return xaiImagine.editImageWithGrokImagine({
+                    apiKey: apiKey,
+                    model: model,
+                    prompt: prompt,
+                    images: [sceneRef, personRef],
+                    aspectRatio: opts.aspectRatio || opts.aspect_ratio,
+                    resolution: opts.tier || opts.space_resolution_tier,
+                    quality: quality
+                });
+            });
+        }
     } catch (genErr) {
         if (isPromoPortraitExternalImageGenBlockedError(genErr)) {
             throw markPromoPortraitExternalBlockErrorStatus(genErr);
@@ -1293,10 +1307,11 @@ async function generatePromoPortraitExperimentGrokSwap(personRef, sceneRef, prom
         buffer,
         gemini_native_width: native.width || 0,
         gemini_native_height: native.height || 0,
-        image_config: { engine: 'grok', model: extracted.model },
-        api: 'xai',
-        image_provider: 'grok',
-        grok_model: extracted.model
+        image_config: { engine: engine === 'api18' ? 'api18' : 'grok', model: extracted.model },
+        api: engine === 'api18' ? 'api18' : 'xai',
+        image_provider: engine === 'api18' ? 'api18' : 'grok',
+        grok_model: engine === 'api18' ? null : extracted.model,
+        api18_model: engine === 'api18' ? extracted.model : null
     };
 }
 
@@ -1512,7 +1527,8 @@ function buildPromoPortraitStage3LightingPromptForMode(renderMode, cameraBlock) 
 }
 
 async function generatePromoPortraitExperimentStage3Grok(lookBuffer, extra) {
-    const apiKey = await getXaiApiKey();
+    const engine = await getPromoPortraitExperimentEngine();
+    const apiKey = engine === 'api18' ? await getApi18ApiKey() : await getXaiApiKey();
     if (!apiKey) {
         const err = new Error('情境圖服務暫未設定，請稍後再試');
         err.status = 503;
@@ -1522,21 +1538,32 @@ async function generatePromoPortraitExperimentStage3Grok(lookBuffer, extra) {
         throw new Error('光影融合缺少成品圖');
     }
     const prompt = buildPromoPortraitStage3GrokLightingPrompt(extra && extra.cameraBlock);
-    const model = await getPromoPortraitExperimentStage3GrokModel();
+    const model = engine === 'api18'
+        ? await getPromoPortraitExperimentApi18Model()
+        : await getPromoPortraitExperimentStage3GrokModel();
     const quality = (extra && extra.grokQuality) || await getPromoPortraitExperimentGrokQuality();
     const lookRef = jpegImageRefFromBuffer(lookBuffer);
     let extracted;
     try {
-        extracted = await runInGrokImagineQueue(function () {
-            return xaiImagine.editImageWithGrokImagine({
+        if (engine === 'api18') {
+            extracted = await api18.editImageWithApi18({
                 apiKey: apiKey,
                 model: model,
                 prompt: prompt,
-                images: [lookRef],
-                resolution: extra && (extra.workTier || extra.tier || extra.space_resolution_tier),
-                quality: quality
+                images: [lookRef]
             });
-        });
+        } else {
+            extracted = await runInGrokImagineQueue(function () {
+                return xaiImagine.editImageWithGrokImagine({
+                    apiKey: apiKey,
+                    model: model,
+                    prompt: prompt,
+                    images: [lookRef],
+                    resolution: extra && (extra.workTier || extra.tier || extra.space_resolution_tier),
+                    quality: quality
+                });
+            });
+        }
     } catch (genErr) {
         if (isPromoPortraitExternalImageGenBlockedError(genErr)) {
             throw markPromoPortraitExternalBlockErrorStatus(genErr);
@@ -1549,7 +1576,8 @@ async function generatePromoPortraitExperimentStage3Grok(lookBuffer, extra) {
     return {
         buffer: rawBuffer,
         prompt: prompt,
-        grok_model: extracted.model,
+        grok_model: engine === 'api18' ? null : extracted.model,
+        api18_model: engine === 'api18' ? extracted.model : null,
         flux_model: null,
         flux_config_key: null,
         width: measured.width || 0,
@@ -1635,10 +1663,11 @@ async function applyPromoPortraitStage3LightingIfEnabled(step, renderMode, extra
         buffer: buffer,
         flux_model: lit.flux_model,
         flux_config_key: lit.flux_config_key,
-        grok_model: lit.grok_model || null
+        grok_model: lit.grok_model || null,
+        api18_model: lit.api18_model || null
     });
     step.lightingPrompt = lit.prompt;
-    step.stage3Model = lit.grok_model || lit.flux_model;
+    step.stage3Model = lit.grok_model || lit.api18_model || lit.flux_model;
     step.lookWidth = width;
     step.lookHeight = height;
     return step;
@@ -1727,6 +1756,138 @@ async function runPromoPortraitMoodFluxThenLite(imageRefs, fluxPrompt, facePromp
     }));
 }
 
+/**
+ * 審核友善（Api18 引擎）階段二提示詞：圖 1＝階段一成品（要保留的人物與場景），圖 2＝使用者原圖（只取服飾）。
+ * 不使用「穿上衣服」句型，統一用「把圖 1 人物的服飾替換成圖 2 的服飾」。
+ */
+function buildPromoPortraitApi18GarmentSwapPrompt() {
+    return [
+        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the outfit reference photo.',
+        'Edit image 1: the person in image 1 must wear the outfit worn by the person in image 2. Keep the person in image 1 exactly as is: face, hair, skin tone, body shape, pose, the background, lighting and framing.',
+        'Copy the outfit from image 2 onto the person in image 1: same garment type, cut, coverage, fabric, color, pattern and details.',
+        'Use image 2 only as the outfit reference. Do not copy its face, body, pose or background.',
+        'Photorealistic, natural skin texture, the new outfit fits the body in image 1 and follows its lighting and shadows.',
+        'No text, labels, logos, or watermarks in the image.'
+    ].join(' ');
+}
+
+/**
+ * 審核友善（Api18 引擎）：
+ * ① 偵測並裁出原圖臉部 → ② FLUX 以臉部＋場景文字畫出人物與場景 → ③ Api18 把原圖服飾換到該人物上（styling=reference）
+ * 原圖（含服飾）只會送給 Api18，FLUX 只看得到臉部裁圖。
+ */
+async function runPromoPortraitExperimentFaceFluxThenApi18(imageRefs, work, extra) {
+    const ex = extra && typeof extra === 'object' ? extra : {};
+    const userAspect = work.userAspect;
+    const userTier = work.userTier;
+    const lookDims = work.lookDims;
+    const personPrompt = String(ex.fluxPersonPrompt || '').trim();
+    if (!personPrompt) {
+        const err = new Error('請先選擇攝影參數');
+        err.status = 400;
+        throw err;
+    }
+    const portraitRefs = (Array.isArray(imageRefs) ? imageRefs : []).filter(function (r) { return r && r.base64; });
+    if (!portraitRefs.length) {
+        const err = new Error('請上傳一張人像參考圖');
+        err.status = 400;
+        throw err;
+    }
+    const stylingMode = promoPortraitStyling.normalizePortraitStylingMode(
+        ex.stylingMode || ex.portrait_styling_mode || 'reference'
+    );
+    const originalBuf = Buffer.from(String(portraitRefs[0].base64).replace(/^data:[^;]+;base64,/, ''), 'base64');
+    let crop = null;
+    try {
+        crop = await faceDetect.cropLargestFace(originalBuf);
+    } catch (e) {
+        console.error('[promo-portrait] face detect failed:', e && e.message ? e.message : e);
+        const err = new Error('臉部偵測暫時無法使用，請稍後再試');
+        err.status = 503;
+        throw err;
+    }
+    if (!crop) {
+        const err = new Error('找不到清楚的臉部，請換一張臉部清楚、正面的照片');
+        err.status = 400;
+        err.code = 'face_not_found';
+        throw err;
+    }
+    const fluxKey = ex.fluxConfigKey || promoPortraitFluxIntegrateConfigKey('experiment') || 'bfl_flux_model_promo_portrait_experiment';
+    const personScene = await generatePromoPortraitImageWithFlux(
+        [{ base64: crop.buffer.toString('base64'), mime: crop.mime }],
+        personPrompt,
+        {
+            tier: work.workTier,
+            aspectRatio: userAspect,
+            aspect_ratio: userAspect,
+            targetWidth: lookDims.width,
+            targetHeight: lookDims.height
+        },
+        { fluxConfigKey: fluxKey }
+    );
+    if (!personScene || !personScene.buffer || !personScene.buffer.length) {
+        throw new Error('人物與場景生成失敗，請稍後再試');
+    }
+    const draftMeasured = await promoSpaceGemini.measurePromoSpaceImageDimensions(personScene.buffer);
+
+    let face = personScene;
+    let swapPrompt = '';
+    if (stylingMode === 'reference') {
+        swapPrompt = buildPromoPortraitApi18GarmentSwapPrompt();
+        const apiKey = await getApi18ApiKey();
+        if (!apiKey) {
+            const err = new Error('情境圖服務暫未設定，請稍後再試');
+            err.status = 503;
+            throw err;
+        }
+        const model = await getPromoPortraitExperimentApi18Model();
+        const swapped = await api18.editImageWithApi18({
+            apiKey: apiKey,
+            model: model,
+            prompt: swapPrompt,
+            images: [jpegImageRefFromBuffer(personScene.buffer), portraitRefs[0]]
+        });
+        const rawBuffer = swapped && swapped.buffer;
+        if (!rawBuffer || !rawBuffer.length) throw new Error('換裝失敗，請稍後再試');
+        const native = await promoSpaceGemini.measurePromoSpaceImageDimensions(rawBuffer);
+        const buffer = await promoSpaceGemini.ensurePromoSpaceOutputDimensions(
+            rawBuffer,
+            lookDims.width,
+            lookDims.height,
+            { tier: work.workTier, aspect_ratio: userAspect, allowUpscale: false }
+        );
+        face = {
+            buffer: buffer,
+            gemini_native_width: native.width || 0,
+            gemini_native_height: native.height || 0,
+            image_config: { engine: 'api18', model: swapped.model },
+            api: 'api18',
+            image_provider: 'api18',
+            grok_model: null,
+            api18_model: swapped.model
+        };
+    }
+    const faceMeasured = await promoSpaceGemini.measurePromoSpaceImageDimensions(face.buffer);
+    return applyPromoPortraitStage3LightingIfEnabled({
+        pipeline: 'flux_then_grok',
+        draft: personScene,
+        look: face,
+        swapPrompt: swapPrompt || personPrompt,
+        grokModel: null,
+        draftProvider: 'flux',
+        lookProvider: stylingMode === 'reference' ? 'api18' : 'flux',
+        draftWidth: draftMeasured.width || lookDims.width,
+        draftHeight: draftMeasured.height || lookDims.height,
+        lookWidth: faceMeasured.width || lookDims.width,
+        lookHeight: faceMeasured.height || lookDims.height
+    }, 'experiment', Object.assign({}, ex, {
+        targetTier: userTier,
+        workTier: work.workTier,
+        aspectRatio: userAspect,
+        aspect_ratio: userAspect
+    }));
+}
+
 /** 審核友善：FLUX 空景 → Grok 放人。工作圖不超過使用者 MP；16MP 時工作圖為 FLUX 上限 2K */
 async function runPromoPortraitExperimentFluxThenGrok(imageRefs, fluxPrompt, facePrompt, grokOpts, extra) {
     const userOpts = grokOpts && typeof grokOpts === 'object' ? grokOpts : {};
@@ -1734,6 +1895,9 @@ async function runPromoPortraitExperimentFluxThenGrok(imageRefs, fluxPrompt, fac
     const userAspect = work.userAspect;
     const userTier = work.userTier;
     const lookDims = work.lookDims;
+    if ((await getPromoPortraitExperimentEngine()) === 'api18') {
+        return runPromoPortraitExperimentFaceFluxThenApi18(imageRefs, work, extra);
+    }
     const scenePrompt = String(fluxPrompt || '').trim();
     if (!scenePrompt) {
         const err = new Error('請先選擇攝影參數');
@@ -1800,9 +1964,9 @@ async function runPromoPortraitExperimentFluxThenGrok(imageRefs, fluxPrompt, fac
         draft: scene,
         look: face,
         swapPrompt,
-        grokModel,
+        grokModel: face.image_provider === 'api18' ? null : grokModel,
         draftProvider: 'flux',
-        lookProvider: 'grok',
+        lookProvider: face.image_provider === 'api18' ? 'api18' : 'grok',
         draftWidth: draftW,
         draftHeight: draftH,
         lookWidth: faceMeasured.width || lookDims.width,
@@ -2635,6 +2799,7 @@ function buildPromoPortraitFluxSceneCameraAppend(cameraBlock) {
  */
 async function buildPromoPortraitFluxTextToImagePrompt(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
+    if (o.withPerson) return buildPromoPortraitFluxFacePersonScenePrompt(o);
     const theme = o.themeParts || { name: '', prompt: '', composition: '' };
     const scene = o.sceneParts || { name: '', prompt: '', composition: '' };
     const themeKey = String(o.themeKey || '').trim();
@@ -2689,6 +2854,49 @@ async function buildPromoPortraitFluxTextToImagePrompt(opts) {
         parts.push('本次空景構圖變化（只改取景與佈景，不可畫人）：' + sceneVariation);
     }
     parts.push('No people, no person, no mannequin, no human silhouette, no face.');
+    parts.push('No text, labels, logos, or watermarks in the image.');
+    return parts.filter(Boolean).join(' ');
+}
+
+/**
+ * 審核友善（Api18 流程）階段一：FLUX 以「臉部裁圖」為參考，畫出該人物在場景中的照片。
+ * 參考圖只有臉（不含服飾）。服飾由階段二 Api18 依原圖換上（styling=reference 時）。
+ */
+function buildPromoPortraitFluxFacePersonScenePrompt(o) {
+    const theme = o.themeParts || { name: '', prompt: '', composition: '' };
+    const scene = o.sceneParts || { name: '', prompt: '', composition: '' };
+    const user = String(o.userPrompt || '').trim();
+    const stylingMode = promoPortraitStyling.normalizePortraitStylingMode(o.stylingMode || o.portrait_styling_mode);
+    const cameraAppend = buildPromoPortraitFluxSceneCameraAppend(o.cameraBlock);
+    const parts = [];
+    parts.push('以參考圖 1 的人臉為準：臉型、五官、髮型、膚色與年齡感都要與圖 1 的人一致，生成這位真人在下列場景中的商業攝影照。只有一位人物，姿勢與取景依場景自然調整。');
+    if (stylingMode === 'reference') {
+        parts.push('人物穿簡單的素色基本服裝即可，不要特殊圖案或配件。');
+    }
+    let place = '';
+    if (o.hasSceneImage) {
+        place = '場景依參考場景環境';
+    } else if (scene.name) {
+        place = '場景：' + String(scene.name).trim();
+    } else if (theme.name) {
+        place = '主題：' + String(theme.name).trim();
+    }
+    if (place) parts.push(place + '。');
+    const envBits = [];
+    if (theme.prompt) envBits.push(String(theme.prompt).trim());
+    if (theme.composition) envBits.push(String(theme.composition).trim());
+    if (scene.prompt) envBits.push(String(scene.prompt).trim());
+    if (scene.composition) envBits.push(String(scene.composition).trim());
+    if (envBits.length) parts.push('環境與光線：' + envBits.join(' '));
+    if (cameraAppend) parts.push(cameraAppend);
+    if (user) {
+        parts.push(stylingMode === 'reference'
+            ? '姿勢、表情與氛圍補充（不要改服裝）：' + user
+            : '姿勢、表情、服裝與氛圍補充：' + user);
+    }
+    const sceneVariation = pickPromoPortraitFluxSceneVariationHint(o.variationIndex);
+    if (sceneVariation) parts.push('本次構圖變化：' + sceneVariation);
+    parts.push('Photorealistic, sharp focus, natural skin texture.');
     parts.push('No text, labels, logos, or watermarks in the image.');
     return parts.filter(Boolean).join(' ');
 }
@@ -4026,6 +4234,19 @@ async function handlePromoCameraPortraitBatchGenerate(req, res, ctx) {
                     {
                         pipeline: integratePipeline,
                         fluxPrompt: fluxPrompt,
+                        fluxPersonPrompt: renderCtx.mode === 'experiment'
+                            ? await buildPromoPortraitFluxTextToImagePrompt({
+                                withPerson: true,
+                                themeKey,
+                                themeParts,
+                                sceneParts,
+                                userPrompt,
+                                cameraBlock,
+                                variationIndex: i,
+                                hasSceneImage: !!resolvedRefs.hasSceneImage,
+                                stylingMode: portraitStylingMode
+                            })
+                            : undefined,
                         facePrompt: integrateFacePrompt,
                         userPrompt: userPrompt,
                         liteModelName: renderCtx.mode === 'hybrid' ? await getPromoPortraitHybridLiteModelName() : undefined,
@@ -4569,6 +4790,18 @@ async function handlePromoCameraPortraitGenerate(req, res, ctx) {
                 {
                     pipeline: integratePipeline,
                     fluxPrompt: reverseIntegrate ? draftPrompt : lookPrompt,
+                    fluxPersonPrompt: renderCtx.mode === 'experiment'
+                        ? await buildPromoPortraitFluxTextToImagePrompt({
+                            withPerson: true,
+                            themeKey,
+                            themeParts,
+                            sceneParts,
+                            userPrompt,
+                            cameraBlock,
+                            hasSceneImage: !!resolvedRefs.hasSceneImage,
+                            stylingMode: portraitStylingMode
+                        })
+                        : undefined,
                     facePrompt: integrateFacePrompt,
                     userPrompt: userPrompt,
                     liteModelName: renderCtx.mode === 'hybrid' ? await getPromoPortraitHybridLiteModelName() : undefined,
@@ -6389,6 +6622,54 @@ async function getPromoPortraitExperimentGrokQuality() {
         }
     } catch (_) {}
     return 'auto';
+}
+
+async function getApi18ApiKey() {
+    const envKey = String(process.env.API18_API_KEY || '').trim();
+    if (envKey) return envKey;
+    try {
+        const { data: row } = await supabase.from('payment_config').select('value').eq('key', 'api18_api_key').maybeSingle();
+        const fromDb = row && row.value != null ? String(row.value).trim() : '';
+        if (fromDb) return fromDb;
+    } catch (_) {}
+    return '';
+}
+
+async function getApi18ApiKeySource() {
+    if (String(process.env.API18_API_KEY || '').trim()) return 'env';
+    try {
+        const { data: row } = await supabase.from('payment_config').select('value').eq('key', 'api18_api_key').maybeSingle();
+        if (row && String(row.value || '').trim()) return 'db';
+    } catch (_) {}
+    return '';
+}
+
+async function getPromoPortraitExperimentApi18Model() {
+    try {
+        const { data: row } = await supabase
+            .from('payment_config')
+            .select('value')
+            .eq('key', 'api18_model_promo_portrait_experiment')
+            .maybeSingle();
+        if (row && row.value != null && String(row.value).trim()) {
+            return api18.normalizeApi18ModelId(row.value, api18.API18_IMAGE_EDIT_MODEL_DEFAULT);
+        }
+    } catch (_) {}
+    return api18.API18_IMAGE_EDIT_MODEL_DEFAULT;
+}
+
+/** 審核友善第二、三階段引擎：grok（預設，維持舊行為）或 api18 */
+async function getPromoPortraitExperimentEngine() {
+    try {
+        const { data: row } = await supabase
+            .from('payment_config')
+            .select('value')
+            .eq('key', 'promo_portrait_experiment_engine')
+            .maybeSingle();
+        const v = row && row.value != null ? String(row.value).trim().toLowerCase() : '';
+        if (v === 'api18') return 'api18';
+    } catch (_) {}
+    return 'grok';
 }
 
 async function resolvePromoPortraitFluxSafetyTolerance(mode, promoOpts) {
@@ -17431,6 +17712,9 @@ app.get('/api/admin/ai-config', async (req, res) => {
             'grok_imagine_model_promo_portrait_experiment',
             'grok_imagine_model_promo_portrait_experiment_stage3',
             'promo_portrait_experiment_grok_quality',
+            'promo_portrait_experiment_engine',
+            'api18_model_promo_portrait_experiment',
+            'api18_api_key',
             'xai_api_key',
             'xai_management_api_key',
             'promo_portrait_experiment_flux_safety_tolerance',
@@ -17463,6 +17747,7 @@ app.get('/api/admin/ai-config', async (req, res) => {
         const portraitMoodPipeline = await getPromoPortraitMoodPipeline();
         const xaiKeySource = await getXaiApiKeySource();
         const xaiMgmtKeySource = await getXaiManagementApiKeySource();
+        const api18KeySource = await getApi18ApiKeySource();
         const grokExperimentModel = await getPromoPortraitExperimentGrokModel();
         const grokExperimentQuality = await getPromoPortraitExperimentGrokQuality();
         _geminiImageLimitsDb = {
@@ -17513,6 +17798,10 @@ app.get('/api/admin/ai-config', async (req, res) => {
             grok_imagine_model_promo_portrait_experiment: grokExperimentModel,
             grok_imagine_model_promo_portrait_experiment_stage3: await getPromoPortraitExperimentStage3GrokModel(),
             promo_portrait_experiment_grok_quality: grokExperimentQuality,
+            promo_portrait_experiment_engine: await getPromoPortraitExperimentEngine(),
+            api18_model_promo_portrait_experiment: await getPromoPortraitExperimentApi18Model(),
+            api18_api_key_set: !!api18KeySource,
+            api18_api_key_source: api18KeySource || null,
             xai_api_key_set: !!xaiKeySource,
             xai_api_key_source: xaiKeySource || null,
             xai_management_api_key_set: !!xaiMgmtKeySource,
@@ -17573,6 +17862,9 @@ app.get('/api/admin/ai-config', async (req, res) => {
                 grok_imagine_model_promo_portrait_experiment: !!byKey.grok_imagine_model_promo_portrait_experiment,
                 grok_imagine_model_promo_portrait_experiment_stage3: !!byKey.grok_imagine_model_promo_portrait_experiment_stage3,
                 promo_portrait_experiment_grok_quality: !!byKey.promo_portrait_experiment_grok_quality,
+                promo_portrait_experiment_engine: !!byKey.promo_portrait_experiment_engine,
+                api18_model_promo_portrait_experiment: !!byKey.api18_model_promo_portrait_experiment,
+                api18_api_key: !!byKey.api18_api_key,
                 xai_api_key: !!byKey.xai_api_key,
                 xai_management_api_key: !!byKey.xai_management_api_key,
                 promo_portrait_experiment_flux_safety_tolerance: !!byKey.promo_portrait_experiment_flux_safety_tolerance,
@@ -17741,6 +18033,33 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
                 value: xaiImagine.normalizeGrokImagineQuality(body.promo_portrait_experiment_grok_quality),
                 updated_at: now
             });
+        }
+        if (body.promo_portrait_experiment_engine !== undefined) {
+            upserts.push({
+                key: 'promo_portrait_experiment_engine',
+                value: String(body.promo_portrait_experiment_engine || '').trim().toLowerCase() === 'api18' ? 'api18' : 'grok',
+                updated_at: now
+            });
+        }
+        if (body.api18_model_promo_portrait_experiment !== undefined) {
+            const rawApi18Model = String(body.api18_model_promo_portrait_experiment || '').trim();
+            if (rawApi18Model && !api18.isPlausibleApi18ModelId(rawApi18Model)) {
+                return res.status(400).json({
+                    error: 'Api18 模型 ID 無效',
+                    hint: '例如 hera-1.0-image-edit'
+                });
+            }
+            upserts.push({
+                key: 'api18_model_promo_portrait_experiment',
+                value: rawApi18Model || api18.API18_IMAGE_EDIT_MODEL_DEFAULT,
+                updated_at: now
+            });
+        }
+        if (body.api18_api_key !== undefined) {
+            const api18KeyVal = String(body.api18_api_key || '').trim();
+            if (api18KeyVal) {
+                upserts.push({ key: 'api18_api_key', value: api18KeyVal, updated_at: now });
+            }
         }
         if (body.xai_api_key !== undefined) {
             const keyVal = String(body.xai_api_key || '').trim();
@@ -17945,6 +18264,9 @@ app.patch('/api/admin/ai-config', express.json(), async (req, res) => {
             promo_portrait_experiment_grok_quality: byKey.promo_portrait_experiment_grok_quality != null
                 ? xaiImagine.normalizeGrokImagineQuality(byKey.promo_portrait_experiment_grok_quality)
                 : null,
+            promo_portrait_experiment_engine: byKey.promo_portrait_experiment_engine || null,
+            api18_model_promo_portrait_experiment: byKey.api18_model_promo_portrait_experiment || null,
+            api18_api_key_set: !!(byKey.api18_api_key && String(byKey.api18_api_key).trim()),
             xai_api_key_set: !!(byKey.xai_api_key && String(byKey.xai_api_key).trim()),
             xai_management_api_key_set: !!(byKey.xai_management_api_key && String(byKey.xai_management_api_key).trim()),
             promo_portrait_experiment_flux_safety_tolerance: byKey.promo_portrait_experiment_flux_safety_tolerance != null

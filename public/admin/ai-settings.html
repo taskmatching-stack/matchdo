@@ -261,6 +261,24 @@
                   <div class="col-12">
                     <p class="form-text small text-muted mb-0">Grok Imagine 官方階層（累計儲值解鎖）：Tier 0 $0 → 300 RPM／6 RPS；Tier 1 $50 → 600／12；Tier 2 $250 → 1,200／25；Tier 3 $1,000 → 2,400／50；Tier 4 $5,000 → 4,800／100。請填<strong>你目前階層</strong>，建議略低於官方當緩衝。</p>
                   </div>
+                  <div class="col-md-6">
+                    <label class="form-label small mb-1" for="promoPortraitExperimentEngine">放人物／光影融合 · 引擎</label>
+                    <select id="promoPortraitExperimentEngine" class="form-select form-select-sm">
+                      <option value="grok" selected>Grok（xAI，會審核）</option>
+                      <option value="api18">Api18.dev（無審核，需自行把關輸出）</option>
+                    </select>
+                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_engine</code> — 同時控制第二階段「放入人物」與第三階段「光影融合」。選 Api18 時上方 Grok 模型／畫質／RPM 不再使用；未填 Api18 金鑰會回「服務暫未設定」。</p>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small mb-1" for="api18ModelPromoPortraitExperiment">Api18 模型</label>
+                    <input type="text" id="api18ModelPromoPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="hera-1.0-image-edit" autocomplete="off" />
+                    <p class="form-text small text-muted mb-0"><code>api18_model_promo_portrait_experiment</code> — 圖片編輯模型，一次最多 3 張參考圖，提示詞上限 2500 字元，約 $0.07／次。</p>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small mb-1" for="api18ApiKeyPortraitExperiment">Api18 API 金鑰</label>
+                    <input type="password" id="api18ApiKeyPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="留空＝不變更" autocomplete="new-password" />
+                    <p class="form-text small text-muted mb-0" id="api18ApiKeyPortraitExperimentHint"><code>api18_api_key</code> — 可貼在這裡；或設 Cloud Run 環境變數 <code>API18_API_KEY</code>（環境變數優先）。API 只吃<strong>付費餘額</strong>，試用金只能在網頁 playground 用。頁面不會顯示已存密文。</p>
+                  </div>
                   <div class="col-12">
                     <label class="form-label small mb-1" for="xaiApiKeyPortraitExperiment">xAI API 金鑰（生圖／推論）</label>
                     <input type="password" id="xaiApiKeyPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="留空＝不變更" autocomplete="new-password" />
@@ -807,6 +825,16 @@
       if (ps > 100) ps = 100;
       expPerSec.value = String(ps);
     }
+    var api18Engine = document.getElementById('promoPortraitExperimentEngine');
+    if (api18Engine) api18Engine.value = data.promo_portrait_experiment_engine === 'api18' ? 'api18' : 'grok';
+    var api18Model = document.getElementById('api18ModelPromoPortraitExperiment');
+    if (api18Model) api18Model.value = data.api18_model_promo_portrait_experiment || 'hera-1.0-image-edit';
+    var api18Hint = document.getElementById('api18ApiKeyPortraitExperimentHint');
+    if (api18Hint) {
+      if (data.api18_api_key_source === 'env') api18Hint.textContent = '已從 Cloud Run／環境變數 API18_API_KEY 讀取（此欄留空即可）。API 只吃付費餘額。';
+      else if (data.api18_api_key_set) api18Hint.textContent = '資料庫已存 Api18 金鑰；留空＝不變更，填新值＝覆寫。API 只吃付費餘額。';
+      else api18Hint.textContent = '尚未設定 Api18 金鑰。可填金鑰存進資料庫，或在 Cloud Run 設 API18_API_KEY。API 只吃付費餘額。';
+    }
     var xaiHint = document.getElementById('xaiApiKeyPortraitExperimentHint');
     if (xaiHint) {
       var src = data.xai_api_key_source;
@@ -1235,6 +1263,8 @@
       }
       var xaiEl = document.getElementById('xaiApiKeyPortraitExperiment');
       if (xaiEl && payload.xai_api_key) xaiEl.value = '';
+      var api18ClearEl = document.getElementById('api18ApiKeyPortraitExperiment');
+      if (api18ClearEl && payload.api18_api_key) api18ClearEl.value = '';
       var xaiMgmtEl = document.getElementById('xaiManagementApiKeyPortraitExperiment');
       if (xaiMgmtEl && payload.xai_management_api_key) xaiMgmtEl.value = '';
       await loadAiConfig();
@@ -1317,6 +1347,13 @@
         return n;
       })()
     };
+    var api18EngineEl = document.getElementById('promoPortraitExperimentEngine');
+    if (api18EngineEl) payload.promo_portrait_experiment_engine = api18EngineEl.value === 'api18' ? 'api18' : 'grok';
+    var api18ModelEl = document.getElementById('api18ModelPromoPortraitExperiment');
+    if (api18ModelEl) payload.api18_model_promo_portrait_experiment = String(api18ModelEl.value || '').trim() || 'hera-1.0-image-edit';
+    var api18KeyEl = document.getElementById('api18ApiKeyPortraitExperiment');
+    var api18KeyVal = api18KeyEl ? String(api18KeyEl.value || '').trim() : '';
+    if (api18KeyVal) payload.api18_api_key = api18KeyVal;
     var xaiEl = document.getElementById('xaiApiKeyPortraitExperiment');
     var xaiVal = xaiEl ? String(xaiEl.value || '').trim() : '';
     if (xaiVal) payload.xai_api_key = xaiVal;
