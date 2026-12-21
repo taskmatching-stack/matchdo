@@ -1762,10 +1762,10 @@ async function runPromoPortraitMoodFluxThenLite(imageRefs, fluxPrompt, facePromp
  */
 function buildPromoPortraitApi18GarmentSwapPrompt() {
     return [
-        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the outfit reference photo.',
-        'Edit image 1: the person in image 1 must wear the outfit worn by the person in image 2. Keep the person in image 1 exactly as is: face, hair, skin tone, body shape, pose, the background, lighting and framing.',
-        'Copy the outfit from image 2 onto the person in image 1: same garment type, cut, coverage, fabric, color, pattern and details.',
-        'Use image 2 only as the outfit reference. Do not copy its face, body, pose or background.',
+        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the outfit and hairstyle reference photo.',
+        'Edit image 1: the person in image 1 must wear the outfit worn by the person in image 2 and have the hairstyle of the person in image 2. Keep the person in image 1 exactly as is: face and facial features, skin tone, body shape, pose, the background, lighting and framing.',
+        'Copy the outfit from image 2 onto the person in image 1: same garment type, cut, coverage, fabric, color, pattern and details. Copy the hairstyle from image 2: same length, cut, style and hair color.',
+        'Use image 2 only as the outfit and hairstyle reference. Do not copy its face, body, pose or background.',
         'Photorealistic, natural skin texture, the new outfit fits the body in image 1 and follows its lighting and shadows.',
         'No text, labels, logos, or watermarks in the image.'
     ].join(' ');
