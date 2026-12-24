@@ -1756,23 +1756,11 @@ async function runPromoPortraitMoodFluxThenLite(imageRefs, fluxPrompt, facePromp
  */
 function buildPromoPortraitApi18GarmentSwapPrompt() {
     return [
-        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the outfit reference photo.',
-        'Edit image 1: the person in image 1 must wear the outfit worn by the person in image 2. Keep the person in image 1 exactly as is: face and facial features, hair and hairstyle, skin tone, body shape, pose, the background, lighting and framing.',
-        'Copy the outfit from image 2 onto the person in image 1: same garment type, cut, coverage, fabric, color, pattern and details. Do not change the hairstyle.',
-        'Use image 2 only as the outfit reference. Do not copy its face, hair, body, pose or background.',
-        'Photorealistic, natural skin texture, the new outfit fits the body in image 1 and follows its lighting and shadows.',
-        'No text, labels, logos, or watermarks in the image.'
-    ].join(' ');
-}
-
-/** 審核友善換髮：在換裝之後另一次呼叫。圖 1＝換裝後成品，圖 2＝使用者原圖（只取髮型）。 */
-function buildPromoPortraitKleinHairstyleSwapPrompt() {
-    return [
-        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the hairstyle reference photo.',
-        'Edit image 1: the person in image 1 must have the hairstyle of the person in image 2. Keep the person in image 1 exactly as is: face and facial features, skin tone, body shape, pose, outfit, the background, lighting and framing.',
-        'Copy the hairstyle from image 2 onto the person in image 1: same length, cut, style and hair color. Do not change the outfit.',
-        'Use image 2 only as the hairstyle reference. Do not copy its face, outfit, body, pose or background.',
-        'Photorealistic, natural hair strands.',
+        'Image 1 (the first image, 图1) is the base photo: a person in a scene. Image 2 (the second image, 图2) is the outfit, body and hairstyle reference photo.',
+        'Edit image 1: give the person in image 1 the outfit, the body and the hairstyle of the person in image 2. Keep the face and facial features, skin tone, pose, the background, lighting and framing of image 1.',
+        'Copy from image 2 onto the person in image 1: the outfit (same garment type, cut, coverage, fabric, color, pattern and details), the body, and the hairstyle (same length, cut, style and hair color).',
+        'Use image 2 only as the outfit, body and hairstyle reference. Do not copy its face, pose or background.',
+        'Photorealistic, natural skin texture and hair, following the lighting and shadows of image 1.',
         'No text, labels, logos, or watermarks in the image.'
     ].join(' ');
 }
@@ -1857,26 +1845,7 @@ async function runPromoPortraitExperimentFaceFluxThenApi18(imageRefs, work, extr
             }
         );
         if (!swapped || !swapped.buffer || !swapped.buffer.length) throw new Error('換裝失敗，請稍後再試');
-        const hairPrompt = buildPromoPortraitKleinHairstyleSwapPrompt();
-        const haired = await generatePromoPortraitImageWithFlux(
-            [jpegImageRefFromBuffer(swapped.buffer), portraitRefs[0]],
-            hairPrompt,
-            {
-                tier: work.workTier,
-                aspectRatio: userAspect,
-                aspect_ratio: userAspect,
-                targetWidth: lookDims.width,
-                targetHeight: lookDims.height
-            },
-            {
-                fluxConfigKey: 'bfl_flux_model_promo_portrait_experiment_swap',
-                safetyTolerance: await getPromoPortraitExperimentFluxSafetyTolerance(),
-                promptUpsampling: false
-            }
-        );
-        if (!haired || !haired.buffer || !haired.buffer.length) throw new Error('換髮型失敗，請稍後再試');
-        face = haired;
-        swapPrompt = swapPrompt + '\n\n【換髮型】\n' + hairPrompt;
+        face = swapped;
     }
     const faceMeasured = await promoSpaceGemini.measurePromoSpaceImageDimensions(face.buffer);
     return applyPromoPortraitStage3LightingIfEnabled({
@@ -4794,7 +4763,7 @@ async function handlePromoCameraPortraitGenerate(req, res, ctx) {
                         stylingMode: portraitStylingMode
                     });
                     lookPrompt = portraitStylingMode === 'reference'
-                        ? (buildPromoPortraitApi18GarmentSwapPrompt() + '\n\n【換髮型】\n' + buildPromoPortraitKleinHairstyleSwapPrompt())
+                        ? buildPromoPortraitApi18GarmentSwapPrompt()
                         : draftPrompt;
                 }
             } else {
