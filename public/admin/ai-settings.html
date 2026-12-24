@@ -203,91 +203,48 @@
                 </div>
               </div>
               <div class="border rounded p-3 bg-light mt-3" id="grokImagineSettingsCard">
-                <h6 class="small fw-bold mb-2">審核友善（FLUX 空景 → Grok 放人）</h6>
-                <p class="form-text small text-muted mb-3">前台「審核友善」：給<strong>大尺度產品</strong>用（內衣、泳裝等），<strong>仍須禁止裸露</strong>。限<strong>方案三／方案四</strong>會員（管理員／測試員不受限）。① FLUX 文生空景 ② Grok 將人像融入場景 ③ 可選：再開第三階段，用 Grok 套攝影光影（開關仍獨立）。解析度 1／4 MP；點數在 <a href="/admin/membership.html">會員／點數</a> 獨立設，不套訂閱 −2。</p>
+                <h6 class="small fw-bold mb-2">審核友善（臉部裁圖 → FLUX 畫人物與場景 → FLUX Klein 換裝）</h6>
+                <p class="form-text small text-muted mb-3">前台「審核友善」：給<strong>大尺度產品</strong>用（內衣、泳裝等），<strong>仍須禁止裸露</strong>。限<strong>方案三／方案四</strong>會員（管理員／測試員不受限）。① 後端偵測並裁出原圖臉部（只含臉與頭髮） ② FLUX 用臉部裁圖＋場景文字畫出人物與場景 ③ 選「依參考圖服飾」時，FLUX Klein 用成品圖＋原圖把服飾與髮型換回原圖。「依場景／依描述」不換裝。④ 可選第三階段光影融合。成品不會出現在媒體牆。解析度 1／4 MP；點數在 <a href="/admin/membership.html">會員／點數</a> 獨立設，不套訂閱 −2。全部走 BFL 金鑰（<code>BFL_API_KEY</code>）。</p>
                 <div class="row g-3">
                   <div class="col-md-6">
                     <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment">
                       <div class="col-md-8">
-                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperiment">空景 · FLUX 模型</label>
+                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperiment">② 人物與場景 · FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="flux-2-max" autocomplete="off" />
-                    <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment</code></p>
+                    <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment</code> — 只看臉部裁圖，輸出上限 1024 邊</p>
                       </div>
                     </div>
                   </div>
                   <div class="col-md-6">
-                    <label class="form-label small mb-1" for="grokImagineModelPromoPortraitExperiment">放入人物 · Grok 模型</label>
-                    <select id="grokImagineModelPromoPortraitExperiment" class="form-select form-select-sm font-monospace">
-                      <option value="grok-imagine-image-2.0" selected>grok-imagine-image-2.0（2.0，可設 quality）</option>
-                      <option value="grok-imagine-image">grok-imagine-image（1.0，無 quality）</option>
-                    </select>
-                    <p class="form-text small text-muted mb-0"><code>grok_imagine_model_promo_portrait_experiment</code> — 兩條都走同一支 <code>/v1/images/edits</code> 與同一把金鑰／佇列。2.0 才送 <code>quality</code>。</p>
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment_swap">
+                      <div class="col-md-8">
+                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperimentSwap">③ 換裝 · FLUX 模型</label>
+                    <input type="text" id="bflFluxModelPromoPortraitExperimentSwap" class="form-control form-control-sm font-monospace" placeholder="flux-3-image-klein" autocomplete="off" />
+                    <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment_swap</code> — 預設 <code>flux-3-image-klein</code>。圖 1＝②的成品，圖 2＝使用者原圖</p>
+                      </div>
+                    </div>
                   </div>
                   <div class="col-md-6">
-                    <label class="form-label small mb-1" for="promoPortraitExperimentStage3Enabled">第三階段・光影融合</label>
+                    <label class="form-label small mb-1" for="promoPortraitExperimentFluxSafety">③ 換裝 · FLUX Safety（0–4）</label>
+                    <input type="number" id="promoPortraitExperimentFluxSafety" class="form-control form-control-sm" min="0" max="4" step="1" value="4" />
+                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_flux_safety_tolerance</code> — 未存前預設 4（Klein 上限）。被審核擋下時前台會顯示審核未通過。</p>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small mb-1" for="promoPortraitExperimentStage3Enabled">④ 第三階段・光影融合</label>
                     <select id="promoPortraitExperimentStage3Enabled" class="form-select form-select-sm">
                       <option value="0" selected>關閉（維持兩段）</option>
-                      <option value="1">開啟（放人後再套攝影參數）</option>
+                      <option value="1">開啟（換裝後再套攝影參數）</option>
                     </select>
-                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_stage3_enabled</code> — 只吃第二段成品，<strong>不再送人像參考圖</strong>。開著時第三階段走 Grok，不是 FLUX。</p>
+                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_stage3_enabled</code> — 只吃換裝後成品，<strong>不再送人像參考圖</strong>，用 FLUX。</p>
                   </div>
                   <div class="col-md-6">
-                    <label class="form-label small mb-1" for="grokImagineModelPromoPortraitExperimentStage3">第三階段 · Grok 模型</label>
-                    <select id="grokImagineModelPromoPortraitExperimentStage3" class="form-select form-select-sm font-monospace">
-                      <option value="grok-imagine-image-2.0" selected>grok-imagine-image-2.0（2.0，可設 quality）</option>
-                      <option value="grok-imagine-image">grok-imagine-image（1.0，無 quality）</option>
-                    </select>
-                    <p class="form-text small text-muted mb-0"><code>grok_imagine_model_promo_portrait_experiment_stage3</code> — 可與放入人物選不同模型，方便對照。空白未存時沿用放入人物那欄。</p>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-1" for="promoPortraitExperimentGrokQuality">畫質（2.0 <code>quality</code>）</label>
-                    <select id="promoPortraitExperimentGrokQuality" class="form-select form-select-sm">
-                      <option value="auto">auto — 官方預設（改圖目前多半等於 medium）</option>
-                      <option value="medium">medium — 較高畫質（要拉畫質選這個）</option>
-                      <option value="low">low — 較低畫質、較省額度</option>
-                    </select>
-                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_grok_quality</code> — 僅 <code>grok-imagine-image-2.0</code> 有效</p>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-1" for="promoPortraitExperimentPerMinute">全站每分鐘（RPM）</label>
-                    <input type="number" id="promoPortraitExperimentPerMinute" class="form-control form-control-sm" min="0" max="5000" step="1" value="300" />
-                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_per_minute</code> — <strong>全站合計</strong>，對齊 xAI Grok Imagine RPM。0＝不限。未存前預設 300（Tier 0）。所有帳號（含管理員）都算進去。套圖一次算多張。<strong>超過會排隊，等滑動視窗過期後自動繼續</strong>（每分鐘／每秒會重置，不會卡死）。前台約 90% 才出「目前較忙」短提醒。</p>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-1" for="promoPortraitExperimentPerSecond">全站每秒（RPS）</label>
-                    <input type="number" id="promoPortraitExperimentPerSecond" class="form-control form-control-sm" min="0" max="100" step="1" value="6" />
-                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_per_second</code> — 全站合計，對齊官方 RPS。0＝不限。未存前預設 6（Tier 0）。超過同樣排隊，不直接拒絕。</p>
-                  </div>
-                  <div class="col-12">
-                    <p class="form-text small text-muted mb-0">Grok Imagine 官方階層（累計儲值解鎖）：Tier 0 $0 → 300 RPM／6 RPS；Tier 1 $50 → 600／12；Tier 2 $250 → 1,200／25；Tier 3 $1,000 → 2,400／50；Tier 4 $5,000 → 4,800／100。請填<strong>你目前階層</strong>，建議略低於官方當緩衝。</p>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-1" for="promoPortraitExperimentEngine">放人物／光影融合 · 引擎</label>
-                    <select id="promoPortraitExperimentEngine" class="form-select form-select-sm">
-                      <option value="grok" selected>Grok（xAI，會審核）</option>
-                      <option value="api18">Api18.dev（無審核，需自行把關輸出）</option>
-                    </select>
-                    <p class="form-text small text-muted mb-0"><code>promo_portrait_experiment_engine</code> — 同時控制第二階段「放入人物」與第三階段「光影融合」。選 Api18 時上方 Grok 模型／畫質／RPM 不再使用；未填 Api18 金鑰會回「服務暫未設定」。</p>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label small mb-1" for="api18ModelPromoPortraitExperiment">Api18 模型</label>
-                    <input type="text" id="api18ModelPromoPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="hera-1.0-image-edit" autocomplete="off" />
-                    <p class="form-text small text-muted mb-0"><code>api18_model_promo_portrait_experiment</code> — 圖片編輯模型，一次最多 3 張參考圖，提示詞上限 2500 字元，約 $0.07／次。</p>
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label small mb-1" for="api18ApiKeyPortraitExperiment">Api18 API 金鑰</label>
-                    <input type="password" id="api18ApiKeyPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="留空＝不變更" autocomplete="new-password" />
-                    <p class="form-text small text-muted mb-0" id="api18ApiKeyPortraitExperimentHint"><code>api18_api_key</code> — 可貼在這裡；或設 Cloud Run 環境變數 <code>API18_API_KEY</code>（環境變數優先）。API 只吃<strong>付費餘額</strong>，試用金只能在網頁 playground 用。頁面不會顯示已存密文。</p>
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label small mb-1" for="xaiApiKeyPortraitExperiment">xAI API 金鑰（生圖／推論）</label>
-                    <input type="password" id="xaiApiKeyPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="留空＝不變更" autocomplete="new-password" />
-                    <p class="form-text small text-muted mb-0" id="xaiApiKeyPortraitExperimentHint"><code>xai_api_key</code> — 可貼在這裡；或設 Cloud Run 環境變數 <code>XAI_API_KEY</code>／<code>GROK_API_KEY</code>（環境變數優先）。頁面不會顯示已存密文。此金鑰<strong>查不到餘額</strong>。</p>
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label small mb-1" for="xaiManagementApiKeyPortraitExperiment">xAI Management API 金鑰（查預付美元）</label>
-                    <input type="password" id="xaiManagementApiKeyPortraitExperiment" class="form-control form-control-sm font-monospace" placeholder="留空＝不變更" autocomplete="new-password" />
-                    <p class="form-text small text-muted mb-0" id="xaiManagementApiKeyPortraitExperimentHint"><code>xai_management_api_key</code> — 在 <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a> → Settings → Management Keys 建立。或設 Cloud Run <code>XAI_MANAGEMENT_API_KEY</code>（環境變數優先）。平台用量監控用這個查預付餘額，不能拿來生圖。</p>
+                    <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment_stage3">
+                      <div class="col-md-8">
+                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperimentStage3">④ 第三階段 · FLUX 模型</label>
+                    <input type="text" id="bflFluxModelPromoPortraitExperimentStage3" class="form-control form-control-sm font-monospace" placeholder="flux-2-klein-9b" autocomplete="off" />
+                    <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment_stage3</code></p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -780,7 +737,7 @@
     var expFluxSafety = document.getElementById('promoPortraitExperimentFluxSafety');
     if (expFluxSafety) {
       var tol = parseInt(data.promo_portrait_experiment_flux_safety_tolerance, 10);
-      if (!(tol >= 0 && tol <= 5)) tol = 2;
+      if (!(tol >= 0 && tol <= 4)) tol = 4;
       expFluxSafety.value = String(tol);
     }
     var expPup = document.getElementById('promoPortraitExperimentFluxPromptUpsampling');
@@ -956,6 +913,10 @@
     if (data.bfl_flux_model_promo_portrait_hybrid != null && portraitHybridFlux) portraitHybridFlux.value = data.bfl_flux_model_promo_portrait_hybrid;
     var portraitExperimentFlux = document.getElementById('bflFluxModelPromoPortraitExperiment');
     if (data.bfl_flux_model_promo_portrait_experiment != null && portraitExperimentFlux) portraitExperimentFlux.value = data.bfl_flux_model_promo_portrait_experiment;
+    var portraitExperimentSwapFlux = document.getElementById('bflFluxModelPromoPortraitExperimentSwap');
+    if (portraitExperimentSwapFlux) portraitExperimentSwapFlux.value = data.bfl_flux_model_promo_portrait_experiment_swap || 'flux-3-image-klein';
+    var portraitExperimentStage3Flux = document.getElementById('bflFluxModelPromoPortraitExperimentStage3');
+    if (portraitExperimentStage3Flux) portraitExperimentStage3Flux.value = data.bfl_flux_model_promo_portrait_experiment_stage3 || 'flux-2-klein-9b';
     var hybridStage3Flux = document.getElementById('bflFluxModelPromoPortraitHybridStage3');
     if (data.bfl_flux_model_promo_portrait_hybrid_stage3 != null && hybridStage3Flux) {
       hybridStage3Flux.value = data.bfl_flux_model_promo_portrait_hybrid_stage3;
@@ -1268,7 +1229,7 @@
       var xaiMgmtEl = document.getElementById('xaiManagementApiKeyPortraitExperiment');
       if (xaiMgmtEl && payload.xai_management_api_key) xaiMgmtEl.value = '';
       await loadAiConfig();
-      showMsg('商攝已儲存（含審核友善 FLUX／Grok、規劃模擬 ' + ptsVal + ' 點／次）。請重新整理攝影模擬頁。');
+      showMsg('商攝已儲存（含審核友善 FLUX／Klein 換裝、規劃模擬 ' + ptsVal + ' 點／次）。請重新整理攝影模擬頁。');
       flashSaveButton(btn, '已儲存 ✓');
     } catch (e) {
       showMsg('儲存失敗：' + (e.message || ''), true);
@@ -1315,51 +1276,25 @@
         var el = document.getElementById('bflFluxModelPromoPortraitExperiment');
         return (el && el.value.trim()) || 'flux-2-max';
       })(),
+      bfl_flux_model_promo_portrait_experiment_swap: (function () {
+        var el = document.getElementById('bflFluxModelPromoPortraitExperimentSwap');
+        return (el && el.value.trim()) || 'flux-3-image-klein';
+      })(),
+      bfl_flux_model_promo_portrait_experiment_stage3: (function () {
+        var el = document.getElementById('bflFluxModelPromoPortraitExperimentStage3');
+        return (el && el.value.trim()) || 'flux-2-klein-9b';
+      })(),
+      promo_portrait_experiment_flux_safety_tolerance: (function () {
+        var el = document.getElementById('promoPortraitExperimentFluxSafety');
+        var n = parseInt(el && el.value, 10);
+        if (!(n >= 0 && n <= 4)) n = 4;
+        return n;
+      })(),
       promo_portrait_experiment_stage3_enabled: (function () {
         var el = document.getElementById('promoPortraitExperimentStage3Enabled');
         return !!(el && el.value === '1');
-      })(),
-      grok_imagine_model_promo_portrait_experiment: (function () {
-        var el = document.getElementById('grokImagineModelPromoPortraitExperiment');
-        return (el && el.value.trim()) || 'grok-imagine-image-2.0';
-      })(),
-      grok_imagine_model_promo_portrait_experiment_stage3: (function () {
-        var el = document.getElementById('grokImagineModelPromoPortraitExperimentStage3');
-        return (el && el.value.trim()) || 'grok-imagine-image-2.0';
-      })(),
-      promo_portrait_experiment_grok_quality: (function () {
-        var el = document.getElementById('promoPortraitExperimentGrokQuality');
-        var v = el ? String(el.value || 'auto').toLowerCase() : 'auto';
-        return (v === 'low' || v === 'medium' || v === 'auto') ? v : 'auto';
-      })(),
-      promo_portrait_experiment_per_minute: (function () {
-        var el = document.getElementById('promoPortraitExperimentPerMinute');
-        var n = parseInt(el && el.value, 10);
-        if (!Number.isFinite(n) || n < 0) n = 300;
-        if (n > 5000) n = 5000;
-        return n;
-      })(),
-      promo_portrait_experiment_per_second: (function () {
-        var el = document.getElementById('promoPortraitExperimentPerSecond');
-        var n = parseInt(el && el.value, 10);
-        if (!Number.isFinite(n) || n < 0) n = 6;
-        if (n > 100) n = 100;
-        return n;
       })()
     };
-    var api18EngineEl = document.getElementById('promoPortraitExperimentEngine');
-    if (api18EngineEl) payload.promo_portrait_experiment_engine = api18EngineEl.value === 'api18' ? 'api18' : 'grok';
-    var api18ModelEl = document.getElementById('api18ModelPromoPortraitExperiment');
-    if (api18ModelEl) payload.api18_model_promo_portrait_experiment = String(api18ModelEl.value || '').trim() || 'hera-1.0-image-edit';
-    var api18KeyEl = document.getElementById('api18ApiKeyPortraitExperiment');
-    var api18KeyVal = api18KeyEl ? String(api18KeyEl.value || '').trim() : '';
-    if (api18KeyVal) payload.api18_api_key = api18KeyVal;
-    var xaiEl = document.getElementById('xaiApiKeyPortraitExperiment');
-    var xaiVal = xaiEl ? String(xaiEl.value || '').trim() : '';
-    if (xaiVal) payload.xai_api_key = xaiVal;
-    var xaiMgmtEl = document.getElementById('xaiManagementApiKeyPortraitExperiment');
-    var xaiMgmtVal = xaiMgmtEl ? String(xaiMgmtEl.value || '').trim() : '';
-    if (xaiMgmtVal) payload.xai_management_api_key = xaiMgmtVal;
     return payload;
   }
 
