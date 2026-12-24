@@ -204,7 +204,7 @@
               </div>
               <div class="border rounded p-3 bg-light mt-3" id="grokImagineSettingsCard">
                 <h6 class="small fw-bold mb-2">審核友善（臉部裁圖 → FLUX 畫人物與場景 → FLUX Klein 換裝）</h6>
-                <p class="form-text small text-muted mb-3">前台「審核友善」：給<strong>大尺度產品</strong>用（內衣、泳裝等），<strong>仍須禁止裸露</strong>。限<strong>方案三／方案四</strong>會員（管理員／測試員不受限）。① 後端偵測並裁出原圖臉部（只含臉與頭髮） ② FLUX 用臉部裁圖＋場景文字畫出人物與場景 ③ 選「依參考圖服飾」時，FLUX Klein 用成品圖＋原圖把服飾與髮型換回原圖。「依場景／依描述」不換裝。④ 可選第三階段光影融合。成品不會出現在媒體牆。解析度 1／4 MP；點數在 <a href="/admin/membership.html">會員／點數</a> 獨立設，不套訂閱 −2。全部走 BFL 金鑰（<code>BFL_API_KEY</code>）。</p>
+                <p class="form-text small text-muted mb-3">前台「審核友善」：給<strong>大尺度產品</strong>用（內衣、泳裝等），<strong>仍須禁止裸露</strong>。限<strong>方案三／方案四</strong>會員（管理員／測試員不受限）。① 後端偵測並裁出原圖臉部（只含臉與頭髮） ② FLUX 用臉部裁圖＋場景文字畫出人物與場景 ③ 選「依參考圖服飾」時，FLUX Klein 分兩次：先用成品圖＋原圖只換服飾，再用換裝後成品＋原圖只換髮型。「依場景／依描述」不換裝。④ 可選第三階段光影融合。成品不會出現在媒體牆。解析度 1／4 MP；點數在 <a href="/admin/membership.html">會員／點數</a> 獨立設，不套訂閱 −2。全部走 BFL 金鑰（<code>BFL_API_KEY</code>）。</p>
                 <div class="row g-3">
                   <div class="col-md-6">
                     <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment">
@@ -218,7 +218,7 @@
                   <div class="col-md-6">
                     <div class="row g-2 flux-model-row" data-bfl-flux-model-key="bfl_flux_model_promo_portrait_experiment_swap">
                       <div class="col-md-8">
-                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperimentSwap">③ 換裝 · FLUX 模型</label>
+                    <label class="form-label small mb-1" for="bflFluxModelPromoPortraitExperimentSwap">③ 換裝／換髮 · FLUX 模型</label>
                     <input type="text" id="bflFluxModelPromoPortraitExperimentSwap" class="form-control form-control-sm font-monospace" placeholder="flux-3-image-klein" autocomplete="off" />
                     <p class="form-text small text-muted mb-0"><code>bfl_flux_model_promo_portrait_experiment_swap</code> — 預設 <code>flux-3-image-klein</code>。圖 1＝②的成品，圖 2＝使用者原圖</p>
                       </div>
