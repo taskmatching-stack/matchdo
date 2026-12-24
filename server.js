@@ -1806,9 +1806,10 @@ async function runPromoPortraitExperimentFaceFluxThenApi18(imageRefs, work, extr
         err.code = 'face_not_found';
         throw err;
     }
+    const faceCropBuf = await faceDetect.ensureMinImageSide(crop.buffer, 256);
     const fluxKey = ex.fluxConfigKey || promoPortraitFluxIntegrateConfigKey('experiment') || 'bfl_flux_model_promo_portrait_experiment';
     const personScene = await generatePromoPortraitImageWithFlux(
-        [{ base64: crop.buffer.toString('base64'), mime: crop.mime }],
+        [{ base64: faceCropBuf.toString('base64'), mime: 'image/jpeg' }],
         personPrompt,
         {
             tier: work.workTier,
@@ -1828,8 +1829,9 @@ async function runPromoPortraitExperimentFaceFluxThenApi18(imageRefs, work, extr
     let swapPrompt = '';
     if (stylingMode === 'reference') {
         swapPrompt = buildPromoPortraitApi18GarmentSwapPrompt();
+        const outfitRefBuf = await faceDetect.ensureMinImageSide(originalBuf, 256);
         const swapped = await generatePromoPortraitImageWithFlux(
-            [jpegImageRefFromBuffer(personScene.buffer), portraitRefs[0]],
+            [jpegImageRefFromBuffer(personScene.buffer), jpegImageRefFromBuffer(outfitRefBuf)],
             swapPrompt,
             {
                 tier: work.workTier,
