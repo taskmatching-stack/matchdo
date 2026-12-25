@@ -1556,7 +1556,7 @@
       if (St.get().spaceResolutionTier === '4k' && St.setSpaceResolutionTier) {
         if ((modeKey === 'mood' || modeKey === 'hybrid' || modeKey === 'experiment') && !moodAllows16) {
           St.setSpaceResolutionTier('1k');
-        } else if (modeKey !== 'mood' && modeKey !== 'hybrid' && modeKey !== 'experiment' && portraitEng === 'flux') {
+        } else if (modeKey !== 'mood' && modeKey !== 'hybrid' && modeKey !== 'experiment' && portraitEng === 'flux' && !moodAllows16) {
           St.setSpaceResolutionTier('2k');
         }
       }

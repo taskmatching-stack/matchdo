@@ -1597,7 +1597,7 @@ async function generatePromoPortraitStage3Lighting(lookBuffer, renderMode, extra
     const fluxModel = await getBflFluxModelIdForConfigKey(configKey);
     const prompt = buildPromoPortraitStage3LightingPrompt(extra && extra.cameraBlock);
     const native = await promoSpaceGemini.measurePromoSpaceImageDimensions(lookBuffer);
-    const fluxSize = clampBflFluxOutputSize(native.width || 1024, native.height || 1024, 2048);
+    const fluxSize = clampBflFluxRequestSize(native.width || 1024, native.height || 1024, endpointUrl);
     const safetyTolerance = 2;
     const body = {
         prompt: prompt,
@@ -2301,10 +2301,21 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
         ? Math.min(5, clampFluxSafetyTolerance(fo.safetyTolerance))
         : await getPromoPortraitClearFluxSafetyTolerance());
     const fluxFamily = getBflFluxEndpointFamily(endpointUrl);
+    let targetW = Number(fo.targetWidth) || 0;
+    let targetH = Number(fo.targetHeight) || 0;
+    if (!(targetW > 0 && targetH > 0)) {
+        const clearDims = promoSpaceGemini.resolveSpaceOutputDimensions({
+            tier: fo.tier || fo.space_resolution_tier || '1k',
+            aspect_ratio: fo.aspectRatio || fo.aspect_ratio || '1:1'
+        });
+        targetW = clearDims.width;
+        targetH = clearDims.height;
+    }
+    const fluxSize = clampBflFluxRequestSize(targetW, targetH, endpointUrl);
     const body = {
         prompt: prompt,
-        width: 1024,
-        height: 1024,
+        width: fluxSize.width,
+        height: fluxSize.height,
         safety_tolerance: safetyTolerance
     };
     assignBflOutputFormat(body, endpointUrl, 'png');
@@ -2334,7 +2345,7 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
         buffer: rawBuffer,
         gemini_native_width: native.width || 0,
         gemini_native_height: native.height || 0,
-        image_config: { engine: 'flux', model: fluxModel, width: 1024, height: 1024 },
+        image_config: { engine: 'flux', model: fluxModel, width: fluxSize.width, height: fluxSize.height },
         api: 'bfl',
         image_provider: 'flux',
         flux_model: fluxModel,
@@ -2343,8 +2354,8 @@ async function generatePromoPortraitClearFluxOfficial(imageRefs, promptText, flu
             endpoint: endpointUrl,
             config_key: fluxConfigKey,
             model: fluxModel,
-            width: 1024,
-            height: 1024,
+            width: fluxSize.width,
+            height: fluxSize.height,
             output_format: 'png',
             safety_tolerance: safetyTolerance,
             input_image_count: 1,
@@ -2363,17 +2374,23 @@ async function generatePromoPortraitImageWithFlux(imageRefs, promptText, geminiO
     }
     const fo = fluxOpts && typeof fluxOpts === 'object' ? fluxOpts : {};
     if (isPromoPortraitClearRenderMode(fo.renderMode)) {
-        return generatePromoPortraitClearFluxOfficial(imageRefs, promptText, fo);
+        const clearOpts = geminiOpts && typeof geminiOpts === 'object' ? geminiOpts : {};
+        return generatePromoPortraitClearFluxOfficial(imageRefs, promptText, Object.assign({}, fo, {
+            targetWidth: fo.targetWidth || clearOpts.targetWidth || clearOpts.width,
+            targetHeight: fo.targetHeight || clearOpts.targetHeight || clearOpts.height,
+            tier: fo.tier || clearOpts.tier || clearOpts.space_resolution_tier,
+            aspectRatio: fo.aspectRatio || clearOpts.aspectRatio || clearOpts.aspect_ratio
+        }));
     }
     let prompt = String(promptText || '').trim();
     if (!prompt) throw new Error('人像提示詞為空');
     const opts = geminiOpts && typeof geminiOpts === 'object' ? geminiOpts : {};
     const targetW = opts.targetWidth || opts.width || 2048;
     const targetH = opts.targetHeight || opts.height || 2048;
-    /* 官網實測：BFL 原生 1024 邊；人像 FLUX 禁止插值硬放大（allowUpscale: false） */
-    const fluxSize = clampBflFluxOutputSize(targetW, targetH, 1024);
     const fluxConfigKey = String(fo.fluxConfigKey || '').trim() || 'bfl_flux_model_promo_portrait';
     const endpointUrl = await getBflFluxEndpointForConfigKey(fluxConfigKey);
+    /* 依模型原生上限送尺寸；人像 FLUX 禁止插值硬放大（allowUpscale: false） */
+    const fluxSize = clampBflFluxRequestSize(targetW, targetH, endpointUrl);
     const fluxModel = await getBflFluxModelIdForConfigKey(fluxConfigKey);
     const bases = (Array.isArray(imageRefs) ? imageRefs : [])
         .map(function (r) { return r && r.base64 ? r.base64 : r; })
@@ -2452,7 +2469,7 @@ async function generatePromoPortraitImageWithFlux(imageRefs, promptText, geminiO
     };
 }
 
-/** 人像混合／審核友善：FLUX 純文生空景；尺寸依工作檔（1K 或 FLUX 上限 2K） */
+/** 人像混合／審核友善：FLUX 純文生空景；尺寸依工作檔與模型原生上限 */
 async function generatePromoPortraitFluxTextToImage(promptText, geminiOpts, fluxConfigKey) {
     if (!process.env.BFL_API_KEY) {
         throw new Error('情境圖服務暫未設定，請稍後再試');
@@ -2466,9 +2483,9 @@ async function generatePromoPortraitFluxTextToImage(promptText, geminiOpts, flux
         tier: sceneTier,
         aspect_ratio: aspect
     });
-    const fluxSize = clampBflFluxOutputSize(sceneDims.width, sceneDims.height, 2048);
     const configKey = String(fluxConfigKey || '').trim() || 'bfl_flux_model_promo_portrait_hybrid';
     const endpointUrl = await getBflFluxEndpointForConfigKey(configKey);
+    const fluxSize = clampBflFluxRequestSize(sceneDims.width, sceneDims.height, endpointUrl);
     const fluxModel = await getBflFluxModelIdForConfigKey(configKey);
     const seed = Math.floor(Math.random() * 2147483647);
     const rawBuffer = await bflPlaygroundTextToImage(
@@ -2669,8 +2686,15 @@ async function resolvePromoPortraitOutputDims(body, enginePref) {
         const renderMode = normalizePromoPortraitRenderMode(b.portrait_render_mode || b.render_mode)
             || await getPromoPortraitDefaultRenderMode();
         const bananaOwnsOutput = renderMode === 'hybrid';
-        if ((eng === 'flux' || eng === 'grok' || renderMode === 'experiment') && spaceResTier === '4k' && !bananaOwnsOutput) {
-            spaceResTier = '2k';
+        if (spaceResTier === '4k' && !bananaOwnsOutput) {
+            if (renderMode === 'experiment' || eng === 'grok') {
+                spaceResTier = '2k';
+            } else if (eng === 'flux') {
+                const fluxKey = renderMode === 'clear'
+                    ? 'bfl_flux_model_promo_portrait_clear'
+                    : 'bfl_flux_model_promo_portrait';
+                if (!(await promoPortraitConfigSupportsNative4k(fluxKey))) spaceResTier = '2k';
+            }
         }
     } catch (_) {}
     const aspectRatio = String(b.aspect_ratio || '').trim() || '1:1';
@@ -3273,7 +3297,7 @@ async function generatePromoSpaceEyeLevelImageWithGemini(layoutImage, promptText
     };
 }
 
-/** BFL 最長邊 2048；空間 4K 先以等比縮小送 FLUX，再 sharp 補到目標像素 */
+/** 舊路徑用的等比夾邊；新模型請改用 clampBflFluxRequestSize */
 function clampBflFluxOutputSize(width, height, maxEdge) {
     const max = Math.max(256, Number(maxEdge) || 2048);
     let w = Math.max(1, Number(width) || 1024);
@@ -3299,7 +3323,8 @@ async function generatePromoSpaceEyeLevelImageWithFlux(layoutImage, promptText, 
     const opts = geminiOpts && typeof geminiOpts === 'object' ? geminiOpts : {};
     const targetW = opts.targetWidth || opts.width;
     const targetH = opts.targetHeight || opts.height;
-    const fluxSize = clampBflFluxOutputSize(targetW, targetH, 2048);
+    const fluxModelForSize = await getBflFluxModelIdForConfigKey('bfl_flux_model_promo_space_eye_level');
+    const fluxSize = clampBflFluxRequestSize(targetW, targetH, getBflPlaygroundEndpoint(fluxModelForSize));
     const refs = [layoutImage.base64];
     if (stagingProduct && stagingProduct.base64) refs.push(stagingProduct.base64);
     const fluxModel = await getBflFluxModelIdForConfigKey('bfl_flux_model_promo_space_eye_level');
@@ -4590,7 +4615,7 @@ async function handlePromoCameraPortraitBatchGenerate(req, res, ctx) {
         balance: balanceAfter,
         width: w,
         height: h,
-        megapixels: promoImageMegapixelsFromResolution(Math.min(w, 2048), Math.min(h, 2048)),
+        megapixels: Math.max(1, Math.round((w * h) / (1024 * 1024))),
         reference_count: refBases.length,
         generation_mode: 'camera_advanced',
         shoot_mode: 'portrait',
@@ -5188,7 +5213,7 @@ async function handlePromoCameraPortraitGenerate(req, res, ctx) {
             aspect_ratio: aspectRatio,
             width: w,
             height: h,
-            megapixels: promoImageMegapixelsFromResolution(Math.min(w, 2048), Math.min(h, 2048)),
+            megapixels: Math.max(1, Math.round((w * h) / (1024 * 1024))),
             scene_template_key: themeKey || null,
             scene_key: sceneKey || null,
             user_prompt: userPrompt || null,
@@ -5239,7 +5264,7 @@ async function handlePromoCameraPortraitGenerate(req, res, ctx) {
         balance: balanceAfter,
         width: w,
         height: h,
-        megapixels: promoImageMegapixelsFromResolution(Math.min(w, 2048), Math.min(h, 2048)),
+        megapixels: Math.max(1, Math.round((w * h) / (1024 * 1024))),
         reference_count: refBases.length,
         generation_mode: 'camera_advanced',
         shoot_mode: 'portrait',
@@ -6526,7 +6551,7 @@ async function buildPromoPortraitFluxRequestAuditSnapshot(renderCtx, engine, opt
         skip_prompt_translation: o.skipPromptTranslation !== false,
         text_to_image: !!o.textToImage,
         model: fluxModel,
-        bfl_max_edge: 1024,
+        bfl_max_edge: fluxModel ? bflFluxOutputLimits(getBflPlaygroundEndpoint(fluxModel)).maxEdge : 2048,
         output_format: isClear ? 'png' : 'jpeg',
         prompt_only_camera: !!o.promptOnlyCamera,
         flux_backup: !!o.fluxBackup,
@@ -6687,6 +6712,20 @@ async function resolvePromoPortraitFluxSafetyTolerance(mode, promoOpts) {
     return resolveFluxSafetyToleranceForPromo(promoOpts);
 }
 
+async function promoPortraitMpTiersForMode(mode, engine) {
+    const m = normalizePromoPortraitRenderMode(mode);
+    const eng = String(engine || '').trim().toLowerCase();
+    if (m === 'hybrid') return [1, 4, 16];
+    if (m === 'experiment' || eng === 'grok') return [1, 4];
+    if (eng === 'flux') {
+        const fluxKey = m === 'clear'
+            ? 'bfl_flux_model_promo_portrait_clear'
+            : 'bfl_flux_model_promo_portrait';
+        return (await promoPortraitConfigSupportsNative4k(fluxKey)) ? [1, 4, 16] : [1, 4];
+    }
+    return [1, 4, 16];
+}
+
 async function resolvePromoPortraitRenderContext(body) {
     const b = body && typeof body === 'object' ? body : {};
     const fromBody = normalizePromoPortraitRenderMode(b.portrait_render_mode || b.render_mode);
@@ -6696,9 +6735,7 @@ async function resolvePromoPortraitRenderContext(body) {
         mode: mode,
         engine: engine,
         pipeline: mode === 'hybrid' ? 'flux_then_lite' : (mode === 'experiment' ? 'flux_then_grok' : null),
-        mp_tiers: mode === 'hybrid'
-            ? [1, 4, 16]
-            : ((engine === 'flux' || engine === 'grok' || mode === 'experiment') ? [1, 4] : [1, 4, 16])
+        mp_tiers: await promoPortraitMpTiersForMode(mode, engine)
     };
 }
 
@@ -22318,6 +22355,53 @@ function getBflFluxEndpointFamily(endpointUrl) {
     return 'flux2';
 }
 
+/** FLUX 2 最長邊 2048；FLUX 3／Klein／3.1 可到 4K（總像素上限約 16.8 MP） */
+function bflFluxOutputLimits(endpointUrl) {
+    const family = getBflFluxEndpointFamily(endpointUrl);
+    if (family === 'flux31') return { maxEdge: 4096, maxPixels: 16820000, minSide: 512 };
+    if (family === 'flux3' || family === 'flux3klein') return { maxEdge: 4096, maxPixels: 16822272, minSide: 512 };
+    return { maxEdge: 2048, maxPixels: 2048 * 2048, minSide: 512 };
+}
+
+function bflFluxFamilySupportsNative4k(endpointUrl) {
+    return bflFluxOutputLimits(endpointUrl).maxEdge >= 4096;
+}
+
+/**
+ * 依模型上限等比收下請求尺寸。1 MP／4 MP 的既有像素不會被放大。
+ * @returns {{ width: number, height: number }}
+ */
+function clampBflFluxRequestSize(width, height, endpointUrl) {
+    const lim = bflFluxOutputLimits(endpointUrl);
+    let w = Math.max(lim.minSide, Math.round(Number(width) || 1024));
+    let h = Math.max(lim.minSide, Math.round(Number(height) || 1024));
+    const long = Math.max(w, h);
+    if (long > lim.maxEdge) {
+        const scale = lim.maxEdge / long;
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+    }
+    const px = w * h;
+    if (px > lim.maxPixels) {
+        const scale = Math.sqrt(lim.maxPixels / px);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+    }
+    return {
+        width: Math.max(lim.minSide, w),
+        height: Math.max(lim.minSide, h)
+    };
+}
+
+async function promoPortraitConfigSupportsNative4k(configKey) {
+    try {
+        const endpointUrl = await getBflFluxEndpointForConfigKey(configKey);
+        return bflFluxFamilySupportsNative4k(endpointUrl);
+    } catch (_) {
+        return false;
+    }
+}
+
 /**
  * FLUX 3 Image（/v1/flux-3-image）拒收 output_format（422 extra_forbidden）。
  * Klein、3.1、FLUX 2 可送 jpeg／png。官方：Klein＝FLUX 3 同欄位＋seed／steps／output_format。
@@ -22564,8 +22648,9 @@ async function generateImageWithFlux2Pro(prompt, referenceImages, seed, outputFo
     const fmt = (outputFormat === 'png' || outputFormat === 'jpeg') ? outputFormat : 'jpeg';
     const opts = fluxOpts && typeof fluxOpts === 'object' ? fluxOpts : {};
     const endpoint = opts.endpointUrl || BFL_FLUX_PRO;
-    const outW = Math.min(2048, Math.max(256, Number(opts.width) || 1024));
-    const outH = Math.min(2048, Math.max(256, Number(opts.height) || 1024));
+    const sized = clampBflFluxRequestSize(opts.width || 1024, opts.height || 1024, endpoint);
+    const outW = sized.width;
+    const outH = sized.height;
     if (!opts.skipPromptTranslation) {
         prompt = await translatePromptToEnglishForFlux(prompt);
     } else {
@@ -22666,8 +22751,8 @@ async function bflPlaygroundTextToImage(endpointUrl, prompt, width, height, seed
     }
     const body = {
         prompt,
-        width: Math.min(2048, Math.max(512, Number(width) || 1024)),
-        height: Math.min(2048, Math.max(512, Number(height) || 1024)),
+        width: clampBflFluxRequestSize(width, height, endpointUrl).width,
+        height: clampBflFluxRequestSize(width, height, endpointUrl).height,
         safety_tolerance: 2
     };
     assignBflOutputFormat(body, endpointUrl, outputFormat);
@@ -22706,8 +22791,9 @@ async function bflPlaygroundImageEdit(endpointUrl, prompt, referenceImages, widt
     const family = getBflFluxEndpointFamily(endpointUrl);
     const maxRef = family === 'flux2' ? 8 : 10;
     const images = mapBflApiReferenceImages(referenceImages, maxRef);
-    const w = Math.min(2048, Math.max(512, Number(width) || 1024));
-    const h = Math.min(2048, Math.max(512, Number(height) || 1024));
+    const sized = clampBflFluxRequestSize(width, height, endpointUrl);
+    const w = sized.width;
+    const h = sized.height;
     const body = {
         prompt,
         width: w,
@@ -24639,7 +24725,15 @@ app.get('/api/promo-camera/options', async (req, res) => {
             ? 'clear'
             : portraitDefaultModeRaw;
         const moodPipeline = await getPromoPortraitMoodPipeline();
-        const moodMpTiers = moodPipeline === 'flux_then_lite' ? [1, 4, 16] : (moodEng === 'flux' ? [1, 4] : [1, 4, 16]);
+        const clearMpTiers = await promoPortraitMpTiersForMode('clear', clearEng);
+        const moodMpTiers = moodPipeline === 'flux_then_lite'
+            ? [1, 4, 16]
+            : await promoPortraitMpTiersForMode('mood', moodEng);
+        const portraitDefaultMpTiers = portraitDefaultMode === 'mood'
+            ? moodMpTiers
+            : (portraitDefaultMode === 'hybrid'
+                ? [1, 4, 16]
+                : (portraitDefaultMode === 'experiment' ? [1, 4] : clearMpTiers));
 
         res.json({
             themes,
@@ -24713,14 +24807,14 @@ app.get('/api/promo-camera/options', async (req, res) => {
             portrait_render_modes: {
                 clear: {
                     engine: clearEng,
-                    mp_tiers: clearEng === 'flux' ? [1, 4] : [1, 4, 16],
+                    mp_tiers: clearMpTiers,
                     flux_backup: !!clearFluxBackup
                 },
-                mood: { engine: moodEng, mp_tiers: moodEng === 'flux' ? [1, 4] : [1, 4, 16], pipeline: 'lite_then_flux' },
+                mood: { engine: moodEng, mp_tiers: moodMpTiers, pipeline: 'lite_then_flux' },
                 hybrid: { engine: 'gemini', mp_tiers: [1, 4, 16], pipeline: 'flux_then_lite' },
                 experiment: { engine: 'flux', mp_tiers: [1, 4], pipeline: 'face_flux_then_klein_swap', allowed: portraitExperimentAllowed }
             },
-            portrait_mp_tiers: portraitDefaultMode === 'mood' ? moodMpTiers : (clearEng === 'flux' ? [1, 4] : [1, 4, 16])
+            portrait_mp_tiers: portraitDefaultMpTiers
         });
     } catch (e) {
         console.error('GET /api/promo-camera/options:', e);
@@ -24756,14 +24850,18 @@ app.get('/api/promo-camera/points-preview', async (req, res) => {
                 req.query.portrait_render_mode || req.query.render_mode
             );
             const isExperiment = portraitRenderMode === 'experiment';
-            let billingTier = spaceResTier;
-            if (isExperiment && billingTier === '4k') billingTier = '2k';
-            const portraitDims = promoSpaceGemini.resolveSpaceOutputDimensions({
-                tier: billingTier,
+            const previewDims = await resolvePromoPortraitOutputDims({
+                space_resolution_tier: spaceResTier,
+                portrait_render_mode: portraitRenderMode,
                 aspect_ratio: aspectRatioQ,
                 width: w,
                 height: h
-            });
+            }, null);
+            const billingTier = previewDims.tier;
+            const portraitDims = {
+                width: previewDims.width,
+                height: previewDims.height
+            };
             const portraitCount = normalizePortraitOutputCount(req.query.output_count);
             const pointsPer = await getPointsPromoCameraPortrait(userId, billingTier, portraitRenderMode);
             const portraitCfg = await getPromoPortraitPointsConfig();
@@ -24775,10 +24873,7 @@ app.get('/api/promo-camera/points-preview', async (req, res) => {
             return res.json({
                 width: portraitDims.width,
                 height: portraitDims.height,
-                megapixels: promoImageMegapixelsFromResolution(
-                    portraitDims.width,
-                    portraitDims.height
-                ),
+                megapixels: Math.max(1, Math.round((portraitDims.width * portraitDims.height) / (1024 * 1024))),
                 points: pointsPer * portraitCount,
                 points_per_shot: pointsPer,
                 output_count: portraitCount,
@@ -26560,8 +26655,9 @@ app.post('/api/admin/playground-generate', express.json(), async (req, res) => {
         }
         const endpointUrl = getBflPlaygroundEndpoint(modelId);
         const refMax = getBflFluxEndpointFamily(endpointUrl) === 'flux2' ? 8 : 10;
-        const w = Math.min(2048, Math.max(512, Number(width) || 1024));
-        const h = Math.min(2048, Math.max(512, Number(height) || 1024));
+        const sized = clampBflFluxRequestSize(width, height, endpointUrl);
+        const w = sized.width;
+        const h = sized.height;
         let seedNum = (seed != null && seed !== '' && Number.isInteger(Number(seed))) ? Number(seed) : null;
         if (seedNum == null) seedNum = Math.floor(Math.random() * 2147483647);
         const flux31Mode = getBflFluxEndpointFamily(endpointUrl) === 'flux31'
